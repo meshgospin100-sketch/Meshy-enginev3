@@ -1036,7 +1036,7 @@ void GameplayScriptSystem::update(Scene& scene, float deltaSeconds) {
         }
         for (auto& event : entry.events) {
             EventEntry& eventEntry = event.second;
-            if (eventEntry.instance.finished) continue;
+            if (!eventEntry.pending || eventEntry.instance.finished) continue;
             std::string error;
             if (!vm_.execute(eventEntry.program, eventEntry.instance, *object,
                              deltaSeconds, 256, &error))
@@ -1062,9 +1062,13 @@ bool GameplayScriptSystem::dispatchEvent(Scene& scene,
         if (event == pair.second.events.end()) continue;
         matched = true;
         event->second.instance = {};
+        event->second.pending = true;
         if (!vm_.execute(event->second.program, event->second.instance,
-                         *object, deltaSeconds, 256, error))
+                         *object, deltaSeconds, 256, error)) {
+            event->second.pending = false;
             return false;
+        }
+        event->second.pending = !event->second.instance.finished;
     }
     if (matched) scene.synchronizeEcs();
     if (error) error->clear();
