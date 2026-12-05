@@ -832,67 +832,172 @@ bool ScriptCompiler::compile(const std::string& source,
                               std::string* error) {
     ScriptProgram result;
     result.name = "User Script";
+    std::unordered_map<std::string, std::int32_t> labels;
+    struct Fixup { std::size_t instruction; std::string label; std::size_t line; };
+    std::vector<Fixup> fixups;
     std::istringstream input(source);
     std::string line;
     std::size_t lineNumber = 0;
-    bool hasHalt = false;
     const auto lineError = [&](const std::string& message) {
         return setError(error, "Script line " + std::to_string(lineNumber) + ": " + message);
+    };
+    const auto parseRegister = [](const std::string& token, std::uint8_t& value) {
+        if (token.size() < 2 || token[0] != 'r') return false;
+        unsigned int parsed = 0;
+        for (std::size_t i = 1; i < token.size(); ++i) {
+            if (token[i] < '0' || token[i] > '9') return false;
+            parsed = parsed * 10U + static_cast<unsigned int>(token[i] - '0');
+            if (parsed >= 16U) return false;
+        }
+        value = static_cast<std::uint8_t>(parsed);
+        return true;
+    };
+    const auto readWords = [](std::istringstream& stream, std::vector<std::string>& words) {
+        std::string word;
+        while (stream >> word) words.push_back(word);
     };
     while (std::getline(input, line)) {
         ++lineNumber;
         std::istringstream tokens(line);
         std::string command;
-        if (!(tokens >> command) || command[0] == '#') continue;
-        if (command.rfind("//", 0) == 0) continue;
-        if (command == "halt") {
+        if (!(tokens >> command) || command[0] == '#' || command.rfind("//", 0) == 0)
+            continue;
+        if (command.back() == ':') {
             std::string extra;
-            if (tokens >> extra) return lineError("halt takes no arguments");
-            result.instructions.push_back({ScriptOpcode::Halt});
-            hasHalt = true;
+            const std::string label = command.substr(0, command.size() - 1);
+            if (label.empty() || (tokens >> extra))
+                return lineError("label must be a single name ending in ':'");
+            if (labels.count(label))
+                return lineError("duplicate label '" + label + "'");
+            labels[label] = static_cast<std::int32_t>(result.instructions.size());
             continue;
         }
-        if (command == "wait") {
+
+        std::vector<std::string> args;
+        readWords(tokens, args);
+        const auto requireCount = [&](std::size_t count) {
+            return args.size() == count;
+        };
+        if (command == "halt") {
+            if (!requireCount(0)) return lineError("halt takes no arguments");
+            result.instructions.push_back({ScriptOpcode::Halt});
+        } else if (command == "wait") {
             float seconds = 0.0f;
+            if (!requireCount(1)) return lineError("use: wait seconds");
+            std::istringstream value(args[0]);
             std::string extra;
-            if (!(tokens >> seconds) || (tokens >> extra) ||
+            if (!(value >> seconds) || (value >> extra) ||
                 !std::isfinite(seconds) || seconds < 0.0f)
-                return lineError("use: wait seconds (non-negative number)");
+                return lineError("wait duration must be a non-negative finite number");
             ScriptInstruction instruction;
             instruction.opcode = ScriptOpcode::Wait;
             instruction.immediate = seconds;
             result.instructions.push_back(instruction);
-            continue;
-        }
-        ScriptOpcode opcode;
-        if (command == "translate") opcode = ScriptOpcode::Translate;
-        else if (command == "set_position") opcode = ScriptOpcode::SetPosition;
-        else if (command == "set_rotation") opcode = ScriptOpcode::SetRotation;
-        else if (command == "set_scale") opcode = ScriptOpcode::SetScale;
-        else return lineError("unknown command '" + command + "'");
+        } else if (command == "set" || command == "let") {
+            std::uint8_t destinationRegister = 0;
+            float value = 0.0f;
+            if (!requireCount(2) || !parseRegister(args[0], destinationRegister))
+                return lineError("use: set r0..r15 value");
+            std::istringstream number(args[1]);
+            std::string extra;
+            if (!(number >> value) || (number >> extra) || !std::isfinite(value))
+                return lineError("register value must be finite");
+            ScriptInstruction instruction;
+            instruction.opcode = ScriptOpcode::LoadImmediate;
+            instruction.a = destinationRegister;
+            instruction.immediate = value;
+            result.instructions.push_back(instruction);
+        } else if (command == "move" || command == "sin") {
+            std::uint8_t a = 0, b = 0;
+            if (!requireCount(2) || !parseRegister(args[0], a) ||
+                !parseRegister(args[1], b))
+                return lineError("use: move|sin rDestination rSource");
+            ScriptInstruction instruction;
+            instruction.opcode = command == "move" ? ScriptOpcode::MoveRegister
+                                                    : ScriptOpcode::Sine;
+            instruction.a = a; instruction.b = b;
+            result.instructions.push_back(instruction);
+        } else if (command == "add" || command == "mul") {
+            std::uint8_t a = 0, b = 0, c = 0;
+            if (!requireCount(3) || !parseRegister(args[0], a) ||
+                !parseRegister(args[1], b) || !parseRegister(args[2], c))
+                return lineError("use: add|mul rDestination rLeft rRight");
+            ScriptInstruction instruction;
+            instruction.opcode = command == "add" ? ScriptOpcode::Add
+                                                   : ScriptOpcode::Multiply;
+            instruction.a = a; instruction.b = b; instruction.c = c;
+            result.instructions.push_back(instruction);
+        } else if (command == "jump" || command == "if_less") {
+            const bool conditional = command == "if_less";
+            std::uint8_t a = 0, b = 0;
+            if ((conditional && (!requireCount(3) ||
+                    !parseRegister(args[0], a) || !parseRegister(args[1], b))) ||
+                (!conditional && !requireCount(1)))
+                return lineError(conditional
+                    ? "use: if_less rLeft rRight label" : "use: jump label");
+            const std::string label = args[conditional ? 2 : 0];
+            if (label.empty()) return lineError("jump label cannot be empty");
+            ScriptInstruction instruction;
+            instruction.opcode = conditional ? ScriptOpcode::JumpIfLess : ScriptOpcode::Jump;
+            instruction.a = a; instruction.b = b;
+            const std::size_t index = result.instructions.size();
+            result.instructions.push_back(instruction);
+            fixups.push_back({index, label, lineNumber});
+        } else {
+            ScriptOpcode opcode;
+            if (command == "translate") opcode = ScriptOpcode::Translate;
+            else if (command == "set_position") opcode = ScriptOpcode::SetPosition;
+            else if (command == "set_rotation") opcode = ScriptOpcode::SetRotation;
+            else if (command == "set_scale") opcode = ScriptOpcode::SetScale;
+            else if (command == "translate_regs") opcode = ScriptOpcode::Translate;
+            else if (command == "set_position_regs") opcode = ScriptOpcode::SetPosition;
+            else if (command == "set_rotation_regs") opcode = ScriptOpcode::SetRotation;
+            else if (command == "set_scale_regs") opcode = ScriptOpcode::SetScale;
+            else return lineError("unknown command '" + command + "'");
 
-        float x = 0.0f, y = 0.0f, z = 0.0f;
-        std::string extra;
-        if (!(tokens >> x >> y >> z) || (tokens >> extra) ||
-            !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
-            return lineError("transform command requires exactly three finite numbers");
-        for (std::uint8_t reg = 0; reg < 3; ++reg) {
-            ScriptInstruction load;
-            load.opcode = ScriptOpcode::LoadImmediate;
-            load.a = reg;
-            load.immediate = reg == 0 ? x : (reg == 1 ? y : z);
-            result.instructions.push_back(load);
+            ScriptInstruction instruction;
+            instruction.opcode = opcode;
+            if (command.size() > 5 && command.substr(command.size() - 5) == "_regs") {
+                if (!requireCount(3) || !parseRegister(args[0], instruction.a) ||
+                    !parseRegister(args[1], instruction.b) ||
+                    !parseRegister(args[2], instruction.c))
+                    return lineError("register transform requires three registers, e.g. translate_regs r0 r1 r2");
+            } else {
+                float x = 0.0f, y = 0.0f, z = 0.0f;
+                if (!requireCount(3))
+                    return lineError("transform command requires exactly three numbers");
+                std::istringstream xValue(args[0]), yValue(args[1]), zValue(args[2]);
+                std::string extra;
+                if (!(xValue >> x) || (xValue >> extra) ||
+                    !(yValue >> y) || (yValue >> extra) ||
+                    !(zValue >> z) || (zValue >> extra) ||
+                    !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                    return lineError("transform values must be finite numbers");
+                for (std::uint8_t reg = 0; reg < 3; ++reg) {
+                    ScriptInstruction load;
+                    load.opcode = ScriptOpcode::LoadImmediate;
+                    load.a = reg;
+                    load.immediate = reg == 0 ? x : (reg == 1 ? y : z);
+                    result.instructions.push_back(load);
+                }
+                instruction.a = 0; instruction.b = 1; instruction.c = 2;
+            }
+            result.instructions.push_back(instruction);
         }
-        ScriptInstruction transform;
-        transform.opcode = opcode;
-        transform.a = 0;
-        transform.b = 1;
-        transform.c = 2;
-        result.instructions.push_back(transform);
         if (result.instructions.size() > 4096)
             return lineError("script exceeds the 4096-instruction limit");
     }
-    if (!hasHalt) result.instructions.push_back({ScriptOpcode::Halt});
+    for (const Fixup& fixup : fixups) {
+        const auto found = labels.find(fixup.label);
+        if (found == labels.end())
+            return setError(error, "Script line " + std::to_string(fixup.line) +
+                                   ": unknown label '" + fixup.label + "'");
+        result.instructions[fixup.instruction].target = found->second;
+    }
+    if (result.instructions.empty() || result.instructions.back().opcode != ScriptOpcode::Halt)
+        result.instructions.push_back({ScriptOpcode::Halt});
+    if (result.instructions.size() > 4096)
+        return setError(error, "Script exceeds the 4096-instruction limit");
     if (!result.valid(error)) return false;
     destination = std::move(result);
     if (error) error->clear();
