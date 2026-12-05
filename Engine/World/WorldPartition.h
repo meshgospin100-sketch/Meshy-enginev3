@@ -6,9 +6,12 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Engine/Math/Math.h"\n#include "Engine/ECS/Entity.h"
+#include "Engine/Math/Math.h"
+#include "Engine/ECS/Entity.h"\n#include "Engine/ECS/Entity.h"
 
 namespace meshy {
+
+class Scene;
 
 struct WorldCellCoord {
     std::int32_t x = 0;
@@ -65,6 +68,10 @@ public:
     std::size_t cellCount() const { return cells_.size(); }
     std::size_t loadedCellCount() const;
     void unloadAll();
+    static std::uint64_t actorId(Entity entity);
+    static Entity entityFromActorId(std::uint64_t actorId);
+    std::size_t applyStreamingEvents(Scene& scene,
+        const std::vector<WorldStreamingEvent>& events) const;
 
 private:
     float distanceToCellCenterXZ(Vec3 position, WorldCellCoord coord) const;
