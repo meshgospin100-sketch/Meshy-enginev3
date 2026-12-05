@@ -27,4 +27,5 @@ public final class NativeBridge {
     public static native void nativeUndo();
     public static native void nativeRedo();
     public static native void nativeSetPlaying(boolean playing);
+    public static native String nativeRunScript(String source);
 }
