@@ -1,5 +1,8 @@
 #include <jni.h>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -193,4 +196,68 @@ Java_com_meshy_engine_NativeBridge_nativeRedo(JNIEnv*, jclass) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeSetPlaying(JNIEnv*, jclass, jboolean value) {
     playing = value == JNI_TRUE;
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeTouch(
+    JNIEnv*, jclass, jfloat screenX, jfloat screenY, jint viewportWidth, jint viewportHeight) {
+    if (!ready || !editor || viewportWidth <= 0 || viewportHeight <= 0) return;
+
+    const float width = static_cast<float>(viewportWidth);
+    const float height = static_cast<float>(viewportHeight);
+    const float ndcX = (screenX / width) * 2.0f - 1.0f;
+    const float ndcY = 1.0f - (screenY / height) * 2.0f;
+    const float aspect = width / height;
+    constexpr float pi = 3.14159265358979323846f;
+    const float tangent = std::tan(55.0f * pi / 360.0f);
+
+    const meshy::Vec3 forward = camera.forward();
+    const meshy::Vec3 right = meshy::normalized(
+        meshy::cross(forward, meshy::Vec3{0.0f, 1.0f, 0.0f}));
+    const meshy::Vec3 up = meshy::normalized(meshy::cross(right, forward));
+    const meshy::Vec3 direction = meshy::normalized(meshy::Vec3{
+        forward.x + right.x * ndcX * tangent * aspect + up.x * ndcY * tangent,
+        forward.y + right.y * ndcX * tangent * aspect + up.y * ndcY * tangent,
+        forward.z + right.z * ndcX * tangent * aspect + up.z * ndcY * tangent
+    });
+    const meshy::Vec3 origin = camera.position();
+
+    float closest = std::numeric_limits<float>::max();
+    meshy::GameObject* picked = nullptr;
+    for (const auto& object : engine.application().scene().objects()) {
+        if (!object) continue;
+        const meshy::Vec3 center = object->transform().position();
+        const meshy::Vec3 scale = object->transform().scale();
+        const float half[3] = {
+            0.75f * std::abs(scale.x),
+            0.75f * std::abs(scale.y),
+            0.75f * std::abs(scale.z)
+        };
+        const float o[3] = {origin.x, origin.y, origin.z};
+        const float d[3] = {direction.x, direction.y, direction.z};
+        const float c0[3] = {center.x, center.y, center.z};
+        float entry = 0.0f;
+        float exit = std::numeric_limits<float>::max();
+        bool hit = true;
+        for (int axis = 0; axis < 3; ++axis) {
+            const float minimum = c0[axis] - half[axis];
+            const float maximum = c0[axis] + half[axis];
+            if (std::abs(d[axis]) < 1.0e-7f) {
+                if (o[axis] < minimum || o[axis] > maximum) { hit = false; break; }
+                continue;
+            }
+            float a = (minimum - o[axis]) / d[axis];
+            float b = (maximum - o[axis]) / d[axis];
+            if (a > b) std::swap(a, b);
+            entry = std::max(entry, a);
+            exit = std::min(exit, b);
+            if (entry > exit) { hit = false; break; }
+        }
+        if (hit && exit >= 0.0f && entry < closest) {
+            closest = entry;
+            picked = object.get();
+        }
+    }
+    editor->select(picked);
 }
