@@ -859,13 +859,14 @@ Java_com_meshy_engine_NativeBridge_nativeSetGizmo(JNIEnv*,jclass,jint op,jint c)
  const meshy::GizmoConstraint cs[]={meshy::GizmoConstraint::X,meshy::GizmoConstraint::Y,meshy::GizmoConstraint::Z,meshy::GizmoConstraint::XY,meshy::GizmoConstraint::XZ,meshy::GizmoConstraint::YZ};
  if(c>=0&&c<6)gizmoConstraint=cs[c];
 }
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_meshy_engine_NativeBridge_nativeBeginGizmoDrag(JNIEnv*,jclass,jfloat x,jfloat y,jint w,jint h){
- if(!ready||playing||!editor||!editor->selected())return;
+ if(!ready||playing||!editor||!editor->selected()||w<=0||h<=0)return JNI_FALSE;
  auto* o=editor->selected();const auto pivot=o->transform().worldPosition();const auto ray=makeScreenRay(x,y,w,h);
- if(!gizmoHandleHit(ray,pivot))return;
+ if(!gizmoHandleHit(ray,pivot))return JNI_FALSE;
  const auto& t=o->transform();meshy::TransformSnapshot initial{t.position(),t.rotation(),t.scale()};
  gizmoDrag.begin(gizmoOperation,gizmoConstraint,ray,pivot,camera.forward(),initial);
+ return gizmoDrag.active()?JNI_TRUE:JNI_FALSE;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeUpdateGizmoDrag(JNIEnv*,jclass,jfloat x,jfloat y,jint w,jint h){
