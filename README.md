@@ -17,7 +17,7 @@ The Android editor keeps its tool actions in a horizontally scrollable toolbar, 
 - **Animation:** time-based translation/rotation/scale tracks with LINEAR and STEP interpolation, loop/non-loop playback, and a two-clip cross-fade mixer with rest-pose evaluation.
 - **Materials and textures:** metallic-roughness PBR material data, a CPU Cook-Torrance lighting evaluator, RGBA8 texture sampling and glTF image-source retention.
 - **Physics foundations:** fixed-step AABB rigid bodies, gravity, forces, impulses, sweep-and-prune, contact response, a distance-joint constraint solver and a swept-AABB time-of-impact query.
-- **Terrain:** heightfield creation, Raise/Lower/Smooth/Flatten brushes, normal generation and indexed terrain mesh generation.
+- **Open-world partitioning:** stable XZ cell coordinates, persistent actor IDs per cell, deterministic nearest-first load planning, per-update load budgets, unload hysteresis and cell lifecycle events. The host still supplies actual asset deserialization and scene activation.\n- **Terrain:** heightfield creation, Raise/Lower/Smooth/Flatten brushes, normal generation and indexed terrain mesh generation.
 - **Scripting:** native C++ behaviour lifecycle hooks, a bounded 16-register bytecode VM, a transform-command source compiler and an Android multiline script editor with compile/run controls.
 - **Audio:** PCM mono/stereo clip validation, voice management, resampling and a software stereo mixer.
 - **Lighting and shadows:** directional-light data, Cook-Torrance lighting evaluation, CPU shadow-depth storage and 3x3 percentage-closer visibility sampling.
@@ -71,7 +71,7 @@ These boundaries are intentional and documented so that a passing compile or a d
 - Engine/ECS/ — entities and components.
 - Engine/Physics/ — rigid-body simulation.
 - Engine/Assets/ — OBJ and glTF/GLB importers.
-- Engine/Runtime/ — animation, deformation, materials, terrain, scripting, audio and lighting foundations.
+- Engine/Runtime/ — animation, deformation, materials, terrain, scripting, audio and lighting foundations.\n- Engine/World/ — open-world partition cells and streaming planner.
 - Engine/Platform/Android/ — Android platform integration.
 - Android/app/ — Java activity, JNI bridge and Android build target.
 - Editor/ — scene selection, transform operations and history.
