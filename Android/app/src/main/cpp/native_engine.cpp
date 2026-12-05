@@ -482,28 +482,55 @@ Java_com_meshy_engine_NativeBridge_nativeTouch(
     meshy::GameObject* picked = nullptr;
     for (const auto& object : engine.application().scene().objects()) {
         if (!object) continue;
-        const meshy::Vec3 center = object->transform().position();
-        const meshy::Vec3 scale = object->transform().scale();
-        const float half[3] = {
-            0.75f * std::abs(scale.x),
-            0.75f * std::abs(scale.y),
-            0.75f * std::abs(scale.z)
-        };
+
+        meshy::Bounds3 localBounds;
+        const auto imported = std::find_if(importedDraws.begin(), importedDraws.end(),
+            [&object](const ImportedDraw& draw) { return draw.object == object.get(); });
+        if (imported != importedDraws.end()) {
+            localBounds = meshy::calculateBounds(imported->baseMesh.vertices);
+        } else if (object.get() == terrainObject) {
+            localBounds = meshy::calculateBounds(terrainMeshData.vertices);
+        } else {
+            localBounds = {{-0.75f,-0.75f,-0.75f},{0.75f,0.75f,0.75f},true};
+        }
+        if (!localBounds.valid) continue;
+
+        const meshy::Mat4 world = object->transform().worldMatrix();
+        meshy::Vec3 minimum{
+            std::numeric_limits<float>::max(),
+            std::numeric_limits<float>::max(),
+            std::numeric_limits<float>::max()};
+        meshy::Vec3 maximum{
+            -std::numeric_limits<float>::max(),
+            -std::numeric_limits<float>::max(),
+            -std::numeric_limits<float>::max()};
+        for (unsigned mask = 0; mask < 8; ++mask) {
+            const meshy::Vec3 corner{
+                (mask & 1U) ? localBounds.maximum.x : localBounds.minimum.x,
+                (mask & 2U) ? localBounds.maximum.y : localBounds.minimum.y,
+                (mask & 4U) ? localBounds.maximum.z : localBounds.minimum.z};
+            const meshy::Vec3 point = meshy::transformPoint(world, corner);
+            minimum = meshy::componentMin(minimum, point);
+            maximum = meshy::componentMax(maximum, point);
+        }
+
         const float o[3] = {origin.x, origin.y, origin.z};
         const float d[3] = {direction.x, direction.y, direction.z};
-        const float c0[3] = {center.x, center.y, center.z};
+        const float lo[3] = {minimum.x, minimum.y, minimum.z};
+        const float hi[3] = {maximum.x, maximum.y, maximum.z};
         float entry = 0.0f;
         float exit = std::numeric_limits<float>::max();
         bool hit = true;
         for (int axis = 0; axis < 3; ++axis) {
-            const float minimum = c0[axis] - half[axis];
-            const float maximum = c0[axis] + half[axis];
             if (std::abs(d[axis]) < 1.0e-7f) {
-                if (o[axis] < minimum || o[axis] > maximum) { hit = false; break; }
+                if (o[axis] < lo[axis] || o[axis] > hi[axis]) {
+                    hit = false;
+                    break;
+                }
                 continue;
             }
-            float a = (minimum - o[axis]) / d[axis];
-            float b = (maximum - o[axis]) / d[axis];
+            float a = (lo[axis] - o[axis]) / d[axis];
+            float b = (hi[axis] - o[axis]) / d[axis];
             if (a > b) std::swap(a, b);
             entry = std::max(entry, a);
             exit = std::min(exit, b);
