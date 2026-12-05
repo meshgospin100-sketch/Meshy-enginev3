@@ -54,7 +54,7 @@ public:
     GameObject(const GameObject&) = delete;
     GameObject& operator=(const GameObject&) = delete;
 
-    const std::string& name() const { return name_; }
+    const std::string& name() const { return name_; }\n    bool active() const { return active_; }\n    void setActive(bool active) { active_ = active; }
     void setName(std::string name) { name_ = std::move(name); }
 
     Entity entity() const { return entity_; }
