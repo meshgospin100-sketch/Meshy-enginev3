@@ -842,3 +842,40 @@ Java_com_meshy_engine_NativeBridge_nativeUpdateGizmoDrag(JNIEnv*,jclass,jfloat x
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeEndGizmoDrag(JNIEnv*,jclass){gizmoDrag.end();}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSceneObjectCount(JNIEnv*,jclass){
+ return ready?static_cast<jint>(engine.application().scene().objects().size()):0;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSceneObjectName(JNIEnv* env,jclass,jint index){
+ if(!ready||index<0)return env->NewStringUTF("");
+ const auto& objects=engine.application().scene().objects();
+ if(static_cast<std::size_t>(index)>=objects.size())return env->NewStringUTF("");
+ return env->NewStringUTF(objects[static_cast<std::size_t>(index)]->name().c_str());
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSceneObjectParentIndex(JNIEnv*,jclass,jint index){
+ if(!ready||index<0)return -1;
+ const auto& objects=engine.application().scene().objects();
+ if(static_cast<std::size_t>(index)>=objects.size())return -1;
+ const auto* parent=objects[static_cast<std::size_t>(index)]->parent();
+ for(std::size_t i=0;i<objects.size();++i)if(objects[i].get()==parent)return static_cast<jint>(i);
+ return -1;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSelectObject(JNIEnv*,jclass,jint index){
+ if(!ready||!editor||index<0)return;
+ const auto& objects=engine.application().scene().objects();
+ if(static_cast<std::size_t>(index)<objects.size())editor->select(objects[static_cast<std::size_t>(index)].get());
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSelectedDetails(JNIEnv* env,jclass){
+ if(!editor||!editor->selected())return env->NewStringUTF("No object selected");
+ const auto* o=editor->selected();const auto& t=o->transform();
+ char text[512];
+ std::snprintf(text,sizeof(text),"%s\nPosition  %.3f  %.3f  %.3f\nRotation  %.2f  %.2f  %.2f\nScale       %.3f  %.3f  %.3f",
+  o->name().c_str(),t.position().x,t.position().y,t.position().z,
+  t.rotation().x,t.rotation().y,t.rotation().z,t.scale().x,t.scale().y,t.scale().z);
+ return env->NewStringUTF(text);
+}
