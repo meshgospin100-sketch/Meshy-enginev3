@@ -303,7 +303,7 @@ public:
 class GameplayScriptSystem {
 public:
     bool restoreFromScene(Scene& scene, std::string* error = nullptr);
-    bool restoreFromScene(Scene& scene, std::string* error = nullptr);\n    bool attach(Scene& scene, Entity entity, ScriptProgram updateProgram,
+    bool attach(Scene& scene, Entity entity, ScriptProgram updateProgram,
                 std::string* error = nullptr);
     bool bindEvent(Scene& scene, Entity entity, const std::string& eventName,
                    ScriptProgram program, std::string* error = nullptr);
