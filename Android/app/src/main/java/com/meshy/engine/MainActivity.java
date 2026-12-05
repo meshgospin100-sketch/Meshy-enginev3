@@ -2,23 +2,173 @@ package com.meshy.engine;
 
 import android.app.Activity;
 import android.content.Context;
-import android.opengl.GLSurfaceView;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.opengl.GLSurfaceView;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public final class MainActivity extends Activity {
     private EngineView engineView;
+    private TextView selectedObject;
+    private LinearLayout toolsPanel;
+    private Button playButton;
+    private boolean playing;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+
+        FrameLayout root = new FrameLayout(this);
         engineView = new EngineView(this);
-        setContentView(engineView, new ViewGroup.LayoutParams(
+        root.addView(engineView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        topBar.setBackgroundColor(0xE61A2432);
+
+        TextView title = new TextView(this);
+        title.setText("MESHY ENGINE V3");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(13);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        topBar.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
+        addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
+        addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
+        playButton = addButton(topBar, "Play", () -> {
+            playing = !playing;
+            queueNative(() -> NativeBridge.nativeSetPlaying(playing), false);
+            playButton.setText(playing ? "Stop" : "Play");
+        });
+        addButton(topBar, "More", () -> {
+            toolsPanel.setVisibility(toolsPanel.getVisibility() == View.VISIBLE
+                    ? View.GONE : View.VISIBLE);
+        });
+
+        FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP);
+        root.addView(topBar, topParams);
+
+        toolsPanel = new LinearLayout(this);
+        toolsPanel.setOrientation(LinearLayout.VERTICAL);
+        toolsPanel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        toolsPanel.setBackgroundColor(0xE61A2432);
+        selectedObject = new TextView(this);
+        selectedObject.setText("Selected: loading");
+        selectedObject.setTextColor(Color.WHITE);
+        selectedObject.setTextSize(12);
+        selectedObject.setMaxWidth(dp(150));
+        toolsPanel.addView(selectedObject, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addButton(toolsPanel, "Select next", () ->
+                queueNative(NativeBridge::nativeSelectNext, true));
+        addSectionLabel(toolsPanel, "MOVE");
+        addButton(toolsPanel, "X -", () -> move(-0.25f, 0, 0));
+        addButton(toolsPanel, "X +", () -> move(0.25f, 0, 0));
+        addButton(toolsPanel, "Y -", () -> move(0, -0.25f, 0));
+        addButton(toolsPanel, "Y +", () -> move(0, 0.25f, 0));
+        addSectionLabel(toolsPanel, "ROTATE");
+        addButton(toolsPanel, "Rotate Y -", () -> rotate(0, -10, 0));
+        addButton(toolsPanel, "Rotate Y +", () -> rotate(0, 10, 0));
+        addSectionLabel(toolsPanel, "SCALE");
+        addButton(toolsPanel, "Scale down", () -> scale(0.9f));
+        addButton(toolsPanel, "Scale up", () -> scale(1.1f));
+
+        FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(
+                dp(166), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        toolsParams.setMargins(0, dp(66), dp(8), dp(8));
+        root.addView(toolsPanel, toolsParams);
+
+        TextView hint = new TextView(this);
+        hint.setText("Select an object, then use More to move, rotate or scale it.");
+        hint.setTextColor(0xFFEAF0F7);
+        hint.setTextSize(11);
+        hint.setPadding(dp(10), dp(7), dp(10), dp(7));
+        hint.setBackgroundColor(0xB31A2432);
+        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.LEFT);
+        hintParams.setMargins(dp(8), 0, dp(8), dp(8));
+        root.addView(hint, hintParams);
+
+        setContentView(root);
+    }
+
+    private void move(float x, float y, float z) {
+        queueNative(() -> NativeBridge.nativeMoveSelected(x, y, z), true);
+    }
+
+    private void rotate(float x, float y, float z) {
+        queueNative(() -> NativeBridge.nativeRotateSelected(x, y, z), true);
+    }
+
+    private void scale(float factor) {
+        queueNative(() -> NativeBridge.nativeScaleSelected(factor, factor, factor), true);
+    }
+
+    private void queueNative(Runnable operation, boolean refreshSelection) {
+        if (engineView == null) return;
+        engineView.queueEvent(() -> {
+            operation.run();
+            if (refreshSelection) {
+                String name = NativeBridge.nativeSelectedName();
+                mainHandler.post(() -> {
+                    if (selectedObject != null) selectedObject.setText("Selected: " + name);
+                });
+            }
+        });
+    }
+
+    private Button addButton(LinearLayout parent, String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(11);
+        button.setAllCaps(false);
+        button.setTextColor(Color.WHITE);
+        button.setMinHeight(dp(38));
+        button.setMinimumHeight(dp(38));
+        button.setPadding(dp(7), 0, dp(7), 0);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF33475E));
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        params.setMargins(dp(2), dp(2), dp(2), dp(2));
+        parent.addView(button, params);
+        return button;
+    }
+
+    private void addSectionLabel(LinearLayout parent, String text) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(0xFF9DB5CF);
+        label.setTextSize(10);
+        label.setPadding(dp(3), dp(4), dp(3), 0);
+        parent.addView(label);
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     @Override
