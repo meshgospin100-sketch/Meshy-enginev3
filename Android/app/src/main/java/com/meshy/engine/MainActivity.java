@@ -86,6 +86,7 @@ public final class MainActivity extends Activity {
         addButton(actions, "Import WAV", this::chooseWavFile);
         addButton(actions, "Script", this::showScriptEditor);
         addButton(actions, "Bind Event", this::showScriptEventEditor);
+        addButton(actions, "Fire Event", this::showFireScriptEventDialog);
         addButton(actions, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
         addButton(actions, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
         addButton(actions, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
@@ -284,6 +285,33 @@ public final class MainActivity extends Activity {
                         final String result = NativeBridge.nativeBindScriptEvent(name, script);
                         mainHandler.post(() ->
                                 Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show());
+                    });
+                })
+                .show();
+    }
+
+
+    private void showFireScriptEventDialog() {
+        EditText eventName = new EditText(this);
+        eventName.setSingleLine(true);
+        eventName.setHint("Event name, e.g. interact");
+        new AlertDialog.Builder(this)
+                .setTitle("Dispatch Gameplay Event")
+                .setMessage("Run the bound event scripts on their attached objects.")
+                .setView(eventName)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Fire", (dialog, which) -> {
+                    final String name = eventName.getText().toString().trim();
+                    if (engineView == null) return;
+                    engineView.queueEvent(() -> {
+                        final String result = NativeBridge.nativeDispatchScriptEvent(name);
+                        mainHandler.post(() -> {
+                            Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
+                            if (result.startsWith("Dispatched")) {
+                                playing = true;
+                                if (playButton != null) playButton.setText("Stop");
+                            }
+                        });
                     });
                 })
                 .show();
