@@ -186,7 +186,7 @@ public final class MainActivity extends Activity {
         hintParams.setMargins(dp(8), 0, dp(8), dp(8));
         root.addView(hint, hintParams);
 
-        setContentView(root);
+        setContentView(root);\n        refreshOutliner();
     }
 
 
