@@ -119,7 +119,9 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
         p.y+=r->settings.elevation;
         if(terrain && r->settings.structure==RoadStructure::Ground) p.y=terrain(p.x,p.z)+r->settings.elevation+0.04f;
     }
-    r->surface={}; r->markings={}; r->sidewalks={}; r->barriers={}; r->lanes.clear();
+    nodes_[r->startNode].position=r->sampledCenterline.front();
+    nodes_[r->endNode].position=r->sampledCenterline.back();
+    r->surface={}; r->markings={}; r->sidewalks={}; r->barriers={}; r->tunnelLining={}; r->lanes.clear();
     lanes_.erase(std::remove_if(lanes_.begin(),lanes_.end(),[&](const RoadLane& lane){return lane.road==id;}),lanes_.end());
     const float half=r->settings.width*0.5f;
     const Vec3 asphalt=r->settings.surface==RoadSurface::Concrete?Vec3{0.34f,0.35f,0.36f}:
@@ -149,8 +151,25 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
             const float h=1.0f;
             addQuad(r->barriers,left[i-1]+Vec3{0,0.05f,0},left[i-1]+Vec3{0,h,0},
                     left[i]+Vec3{0,h,0},left[i]+Vec3{0,0.05f,0},{0.65f,0.66f,0.68f});
-            addQuad(r->barriers,right[i-1]+Vec3{0,0.05f,0},right[i-1]+Vec3{0,0.05f,0},
-                    right[i]+Vec3{0,h,0},right[i]+Vec3{0,h,0},{0.65f,0.66f,0.68f});
+            addQuad(r->barriers,right[i-1]+Vec3{0,0.05f,0},right[i-1]+Vec3{0,h,0},
+                    right[i]+Vec3{0,h,0},right[i]+Vec3{0,0.05f,0},{0.65f,0.66f,0.68f});
+        }
+        if(r->settings.structure==RoadStructure::Tunnel) {
+            const float radius=std::max(r->settings.tunnelRadius,half+0.5f);
+            for(int arc=0;arc<12;++arc) {
+                const float a0=kPi*static_cast<float>(arc)/12.0f;
+                const float a1=kPi*static_cast<float>(arc+1)/12.0f;
+                auto arch=[&](Vec3 center,Vec3 side,float angle) {
+                    return center+side*(std::cos(angle)*half)+Vec3{0,std::sin(angle)*radius,0};
+                };
+                const Vec3 side0=normalized(Vec3{-(r->sampledCenterline[i-1].z-r->sampledCenterline[i-2<0?0:i-2].z),0,
+                    r->sampledCenterline[i-1].x-r->sampledCenterline[i-2<0?0:i-2].x});
+                const Vec3 side1=normalized(Vec3{-(r->sampledCenterline[i].z-r->sampledCenterline[i-1].z),0,
+                    r->sampledCenterline[i].x-r->sampledCenterline[i-1].x});
+                addQuad(r->tunnelLining,arch(r->sampledCenterline[i-1],side0,a0),
+                    arch(r->sampledCenterline[i-1],side0,a1),arch(r->sampledCenterline[i],side1,a1),
+                    arch(r->sampledCenterline[i],side1,a0),{0.38f,0.39f,0.40f});
+            }
         }
     }
     if(r->settings.laneMarkings) {
@@ -187,13 +206,30 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
             const Vec3 tangent=normalized(r->sampledCenterline[std::min(i+1,r->sampledCenterline.size()-1)]-
                 r->sampledCenterline[i==0?0:i-1]);
             const Vec3 side{-tangent.z,0,tangent.x};
-            item.centerline.push_back(r->sampledCenterline[i]+side*(item.forward?offset:-offset));
+            item.centerline.push_back(r->sampledCenterline[i]+side*offset);
         }
         if(item.forward) { item.startNode=r->startNode; item.endNode=r->endNode; }
         else { item.startNode=r->endNode; item.endNode=r->startNode; std::reverse(item.centerline.begin(),item.centerline.end()); }
         r->lanes.push_back(item); lanes_.push_back(item);
     }
+    for(const auto& nodeEntry:nodes_) rebuildIntersectionGeometry(nodeEntry.first);
     return true;
+}
+void RoadNetwork::rebuildIntersectionGeometry(RoadNodeId id) {
+    auto it=nodes_.find(id); if(it==nodes_.end()) return;
+    auto& node=it->second; node.intersectionSurface={};
+    if(!node.intersection) return;
+    float radius=2.0f;
+    for(RoadId rid:node.connectedRoads) { const auto found=roads_.find(rid); if(found!=roads_.end()) radius=std::max(radius,found->second.settings.width*0.62f); }
+    const Vec3 center=node.position+Vec3{0,0.045f,0};
+    node.intersectionSurface.vertices.push_back({center,{0,1,0},{0.5f,0.5f},{0.13f,0.14f,0.15f}});
+    constexpr int slices=24;
+    for(int i=0;i<slices;++i) {
+        const float angle=2.0f*kPi*static_cast<float>(i)/static_cast<float>(slices);
+        const Vec3 p=center+Vec3{std::cos(angle)*radius,0,std::sin(angle)*radius};
+        node.intersectionSurface.vertices.push_back({p,{0,1,0},{0.5f+0.5f*std::cos(angle),0.5f+0.5f*std::sin(angle)},{0.13f,0.14f,0.15f}});
+    }
+    for(int i=0;i<slices;++i) node.intersectionSurface.indices.insert(node.intersectionSurface.indices.end(),{0U,static_cast<std::uint32_t>(i+1),static_cast<std::uint32_t>((i+1)%slices+1)});
 }
 bool RoadNetwork::rebuildAll(float spacing,TerrainSampler terrain,std::string* error) {
     for(const auto& pair:roads_) if(!rebuild(pair.first,spacing,terrain,error)) return false;
