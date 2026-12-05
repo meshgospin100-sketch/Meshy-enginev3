@@ -500,6 +500,38 @@ bool solveDistanceJoint(PhysicsWorld& world, const DistanceJoint& joint,
     return true;
 }
 
+JointHandle ConstraintSolver::addDistanceJoint(const DistanceJoint& joint) {
+    if (!std::isfinite(joint.restLength) || joint.restLength < 0.0f ||
+        !std::isfinite(joint.stiffness) || !std::isfinite(joint.damping) ||
+        joint.stiffness < 0.0f || joint.damping < 0.0f ||
+        !joint.first || !joint.second || joint.first == joint.second) return {};
+    JointHandle handle{nextId_++};
+    if (!handle) handle.id = nextId_++;
+    joints_.push_back({handle, joint});
+    return handle;
+}
+
+bool ConstraintSolver::remove(JointHandle handle) {
+    const auto it = std::find_if(joints_.begin(), joints_.end(),
+        [handle](const Entry& entry) { return entry.handle.id == handle.id; });
+    if (it == joints_.end()) return false;
+    joints_.erase(it);
+    return true;
+}
+
+bool ConstraintSolver::solve(PhysicsWorld& world, float deltaSeconds,
+                             std::uint32_t iterations) {
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f ||
+        iterations == 0 || iterations > 128) return false;
+    for (std::uint32_t iteration = 0; iteration < iterations; ++iteration) {
+        for (const Entry& entry : joints_) {
+            if (!solveDistanceJoint(world, entry.joint, deltaSeconds))
+                return false;
+        }
+    }
+    return true;
+}
+
 SweepHit sweepAabb(const Aabb& moving, Vec3 displacement, const Aabb& target) {
     if (PhysicsWorld::overlaps(moving,target)) return {true,0.0f,{}};
     float entry=-std::numeric_limits<float>::infinity();
