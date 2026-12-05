@@ -13,6 +13,8 @@ public final class NativeBridge {
     public static native void nativeShutdown();
 
     public static native void nativeAddCube();
+    public static native void nativeCreateTerrain();
+    public static native boolean nativeTerrainBrush(int brush, float x, float z, float radius, float strength, float flattenHeight);
     public static native String nativeImportGlb(String absolutePath);
     public static native void nativeSelectNext();
     public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);
