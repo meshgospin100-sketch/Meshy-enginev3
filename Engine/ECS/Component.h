@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include "Engine/Math/Math.h"
 #include "Engine/ECS/Entity.h"
 #include "Engine/Physics/PhysicsWorld.h"
@@ -51,7 +52,7 @@ struct PhysicsBodyComponent {
     bool drivesTransform = true;
 };
 
-struct BoxColliderComponent {
+// Persistent gameplay script source attached to a scene entity. Runtime bytecode is rebuilt from these sources after loading.\nstruct ScriptComponent {\n    std::string updateSource;\n    std::unordered_map<std::string, std::string> eventSources;\n    bool enabled = true;\n};\n\nstruct BoxColliderComponent {
     Vec3 halfExtents{0.5f, 0.5f, 0.5f};
     Vec3 centerOffset{};
     float restitution = 0.0f;
