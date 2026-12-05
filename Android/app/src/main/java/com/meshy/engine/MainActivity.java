@@ -40,6 +40,8 @@ public final class MainActivity extends Activity {
     private interface SelectionCallback { void onSelected(String name); }
     private EngineView engineView;
     private TextView selectedObject;
+    private TextView inspectorDetails;
+    private LinearLayout hierarchyPanel;
     private LinearLayout toolsPanel;
     private Button playButton;
     private boolean playing;
@@ -120,6 +122,28 @@ public final class MainActivity extends Activity {
         toolsPanel.addView(selectedObject, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        inspectorDetails = new TextView(this);
+        inspectorDetails.setText("Inspector: select an object");
+        inspectorDetails.setTextColor(0xFFD8E2EF);
+        inspectorDetails.setTextSize(11);
+        toolsPanel.addView(inspectorDetails);
+        addSectionLabel(toolsPanel, "WORLD OUTLINER");
+        hierarchyPanel = new LinearLayout(this);
+        hierarchyPanel.setOrientation(LinearLayout.VERTICAL);
+        toolsPanel.addView(hierarchyPanel);
+        addButton(toolsPanel, "Refresh hierarchy", this::refreshOutliner);
+        addButton(toolsPanel, "Refresh inspector", this::refreshInspector);
+        addSectionLabel(toolsPanel, "GIZMO MODE");
+        addButton(toolsPanel, "Move", () -> setGizmo(0,0));
+        addButton(toolsPanel, "Rotate", () -> setGizmo(1,0));
+        addButton(toolsPanel, "Scale", () -> setGizmo(2,0));
+        addSectionLabel(toolsPanel, "GIZMO CONSTRAINT");
+        addButton(toolsPanel, "Axis X", () -> setGizmo(-1,0));
+        addButton(toolsPanel, "Axis Y", () -> setGizmo(-1,1));
+        addButton(toolsPanel, "Axis Z", () -> setGizmo(-1,2));
+        addButton(toolsPanel, "Plane XY", () -> setGizmo(-1,3));
+        addButton(toolsPanel, "Plane XZ", () -> setGizmo(-1,4));
+        addButton(toolsPanel, "Plane YZ", () -> setGizmo(-1,5));
         addSectionLabel(toolsPanel, "SELECTION");
         addButton(toolsPanel, "Select next object", () ->
                 queueNative(NativeBridge::nativeSelectNext, true));
@@ -305,6 +329,52 @@ public final class MainActivity extends Activity {
 
     private void onViewportSelection(String name) {
         if (selectedObject != null) selectedObject.setText("Selected: " + name);
+        refreshInspector();
+    }
+
+    private int gizmoMode = 0;
+    private int gizmoConstraint = 0;
+    private void setGizmo(int mode, int constraint) {
+        if (mode >= 0) gizmoMode = mode;
+        if (constraint >= 0) gizmoConstraint = constraint;
+        queueNative(() -> NativeBridge.nativeSetGizmo(gizmoMode, gizmoConstraint), false);
+    }
+
+    private void refreshInspector() {
+        if (engineView == null) return;
+        engineView.queueEvent(() -> {
+            final String details = NativeBridge.nativeSelectedDetails();
+            mainHandler.post(() -> { if (inspectorDetails != null) inspectorDetails.setText(details); });
+        });
+    }
+
+    private void refreshOutliner() {
+        if (engineView == null || hierarchyPanel == null) return;
+        engineView.queueEvent(() -> {
+            final int count = NativeBridge.nativeSceneObjectCount();
+            final String[] names = new String[count];
+            final int[] parents = new int[count];
+            for (int i=0;i<count;i++) {
+                names[i]=NativeBridge.nativeSceneObjectName(i);
+                parents[i]=NativeBridge.nativeSceneObjectParentIndex(i);
+            }
+            mainHandler.post(() -> {
+                if (hierarchyPanel == null) return;
+                hierarchyPanel.removeAllViews();
+                for (int i=0;i<names.length;i++) {
+                    final int index=i;
+                    TextView item=new TextView(this);
+                    item.setText((parents[i]>=0 ? "   > " : "• ") + names[i]);
+                    item.setTextColor(0xFFE8EEF7);
+                    item.setTextSize(12);
+                    item.setPadding(dp(8),dp(7),dp(4),dp(7));
+                    item.setBackgroundColor(0xFF26374A);
+                    item.setOnClickListener(v -> queueNative(() -> NativeBridge.nativeSelectObject(index),true));
+                    hierarchyPanel.addView(item,new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+            });
+        });
     }
 
     private void queueNative(Runnable operation, boolean refreshSelection) {
@@ -313,8 +383,10 @@ public final class MainActivity extends Activity {
             operation.run();
             if (refreshSelection) {
                 String name = NativeBridge.nativeSelectedName();
+                String details = NativeBridge.nativeSelectedDetails();
                 mainHandler.post(() -> {
                     if (selectedObject != null) selectedObject.setText("Selected: " + name);
+                    if (inspectorDetails != null) inspectorDetails.setText(details);
                 });
             }
         });
@@ -405,6 +477,9 @@ public final class MainActivity extends Activity {
                 downY = lastY = event.getY();
                 moved = false;
                 multiTouch = false;
+                final float sx=event.getX(), sy=event.getY();
+                final int vw=getWidth(), vh=getHeight();
+                queueEvent(() -> NativeBridge.nativeBeginGizmoDrag(sx,sy,vw,vh));
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -438,6 +513,7 @@ public final class MainActivity extends Activity {
                     float dy = y - lastY;
                     if (Math.abs(x-downX) + Math.abs(y-downY) > touchSlop) moved = true;
                     if (!multiTouch && moved) {
+                        queueEvent(() -> NativeBridge.nativeUpdateGizmoDrag(x,y,getWidth(),getHeight()));
                         float orbitX = dx / Math.max(1.0f, getWidth());
                         float orbitY = dy / Math.max(1.0f, getHeight());
                         queueEvent(() -> NativeBridge.nativeCameraGesture(
@@ -449,6 +525,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
+                queueEvent(NativeBridge::nativeEndGizmoDrag);
                 if (!moved && !multiTouch) {
                     final float x = event.getX();
                     final float y = event.getY();
@@ -463,6 +540,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
+                queueEvent(NativeBridge::nativeEndGizmoDrag);
                 moved = false;
                 multiTouch = false;
                 return true;
