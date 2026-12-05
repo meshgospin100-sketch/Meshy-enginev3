@@ -56,9 +56,10 @@ public final class MainActivity extends Activity {
         addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
         addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
         playButton = addButton(topBar, "Play", () -> {
-            playing = !playing;
-            queueNative(() -> NativeBridge.nativeSetPlaying(playing), false);
-            playButton.setText(playing ? "Stop" : "Play");
+            final boolean nextState = !playing;
+            playing = nextState;
+            queueNative(() -> NativeBridge.nativeSetPlaying(nextState), false);
+            playButton.setText(nextState ? "Stop" : "Play");
         });
         addButton(topBar, "More", () -> {
             toolsPanel.setVisibility(toolsPanel.getVisibility() == View.VISIBLE
