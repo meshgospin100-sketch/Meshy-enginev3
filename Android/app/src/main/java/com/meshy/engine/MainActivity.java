@@ -55,6 +55,8 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        final ScrollView toolsScroll = new ScrollView(this);
+
         // Compact editor toolbar: actions scroll horizontally instead of covering
         // the viewport or being pushed off-screen on a phone.
         LinearLayout topBar = new LinearLayout(this);
@@ -96,7 +98,7 @@ public final class MainActivity extends Activity {
             playButton.setText(nextState ? "Stop" : "Play");
         });
         addButton(topBar, "More", () -> {
-            toolsPanel.setVisibility(toolsPanel.getVisibility() == View.VISIBLE
+            toolsScroll.setVisibility(toolsScroll.getVisibility() == View.VISIBLE
                     ? View.GONE : View.VISIBLE);
         });
 
@@ -104,7 +106,6 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(54), Gravity.TOP);
         root.addView(topBar, topParams);
 
-        ScrollView toolsScroll = new ScrollView(this);
         toolsScroll.setFillViewport(true);
         toolsScroll.setVerticalScrollBarEnabled(false);
         toolsPanel = new LinearLayout(this);
