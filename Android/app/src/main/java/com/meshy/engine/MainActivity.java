@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,6 +22,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -52,28 +55,40 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // Compact editor toolbar: actions scroll horizontally instead of covering
+        // the viewport or being pushed off-screen on a phone.
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        topBar.setBackgroundColor(0xE61A2432);
+        topBar.setPadding(dp(8), dp(5), dp(8), dp(5));
+        topBar.setBackgroundColor(0xF0121B28);
 
+        HorizontalScrollView actionScroll = new HorizontalScrollView(this);
+        actionScroll.setHorizontalScrollBarEnabled(false);
+        actionScroll.setFillViewport(false);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("MESHY ENGINE V3");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(13);
+        title.setText("MESHY  /  LEVEL");
+        title.setTextColor(0xFFF4F7FC);
+        title.setTextSize(12);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
-        topBar.addView(title, new LinearLayout.LayoutParams(
+        title.setPadding(dp(8), 0, dp(12), 0);
+        actions.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+        addButton(actions, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
+        addButton(actions, "Import GLB", this::chooseGlbFile);
+        addButton(actions, "Import WAV", this::chooseWavFile);
+        addButton(actions, "Script", this::showScriptEditor);
+        addButton(actions, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
+        addButton(actions, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
+        addButton(actions, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
+        addButton(actions, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
+        actionScroll.addView(actions);
+        topBar.addView(actionScroll, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
-        addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
-        addButton(topBar, "Import GLB", this::chooseGlbFile);
-        addButton(topBar, "Import WAV", this::chooseWavFile);
-        addButton(topBar, "Script", this::showScriptEditor);
-        addButton(topBar, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
-        addButton(topBar, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
-        addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
-        addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
         playButton = addButton(topBar, "Play", () -> {
             final boolean nextState = !playing;
             playing = nextState;
@@ -86,29 +101,34 @@ public final class MainActivity extends Activity {
         });
 
         FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54), Gravity.TOP);
         root.addView(topBar, topParams);
 
+        ScrollView toolsScroll = new ScrollView(this);
+        toolsScroll.setFillViewport(true);
+        toolsScroll.setVerticalScrollBarEnabled(false);
         toolsPanel = new LinearLayout(this);
         toolsPanel.setOrientation(LinearLayout.VERTICAL);
-        toolsPanel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        toolsPanel.setBackgroundColor(0xE61A2432);
+        toolsPanel.setPadding(dp(10), dp(10), dp(10), dp(10));
+        toolsPanel.setBackgroundColor(0xF0182433);
         selectedObject = new TextView(this);
-        selectedObject.setText("Selected: loading");
-        selectedObject.setTextColor(Color.WHITE);
-        selectedObject.setTextSize(12);
-        selectedObject.setMaxWidth(dp(150));
+        selectedObject.setText("OUTLINER  /  No object selected");
+        selectedObject.setTextColor(0xFFF4F7FC);
+        selectedObject.setTextSize(13);
+        selectedObject.setPadding(dp(4), dp(8), dp(4), dp(10));
         toolsPanel.addView(selectedObject, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        addButton(toolsPanel, "Select next", () ->
+        addSectionLabel(toolsPanel, "SELECTION");
+        addButton(toolsPanel, "Select next object", () ->
                 queueNative(NativeBridge::nativeSelectNext, true));
-        addSectionLabel(toolsPanel, "MOVE");
+        addSectionLabel(toolsPanel, "TRANSFORM  /  MOVE");
         addButton(toolsPanel, "X -", () -> move(-0.25f, 0, 0));
         addButton(toolsPanel, "X +", () -> move(0.25f, 0, 0));
         addButton(toolsPanel, "Y -", () -> move(0, -0.25f, 0));
         addButton(toolsPanel, "Y +", () -> move(0, 0.25f, 0));
+        addButton(toolsPanel, "Z -", () -> move(0, 0, -0.25f));
+        addButton(toolsPanel, "Z +", () -> move(0, 0, 0.25f));
         addSectionLabel(toolsPanel, "ROTATE");
         addButton(toolsPanel, "Rotate Y -", () -> rotate(0, -10, 0));
         addButton(toolsPanel, "Rotate Y +", () -> rotate(0, 10, 0));
@@ -120,17 +140,19 @@ public final class MainActivity extends Activity {
         addButton(toolsPanel, "Lower", () -> terrainBrush(1));
         addButton(toolsPanel, "Smooth", () -> terrainBrush(2));
         addButton(toolsPanel, "Flatten", () -> terrainBrush(3));
-
+        toolsScroll.addView(toolsPanel);
         FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(
-                dp(166), ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        toolsParams.setMargins(0, dp(66), dp(8), dp(8));
-        root.addView(toolsPanel, toolsParams);
+                dp(204), ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.RIGHT | Gravity.TOP);
+        toolsParams.setMargins(0, dp(62), dp(8), dp(8));
+        root.addView(toolsScroll, toolsParams);
+        toolsScroll.setVisibility(View.GONE);
 
         TextView hint = new TextView(this);
-        hint.setText("Select an object, then use More to move, rotate or scale it.");
+        hint.setText("DRAG: orbit   •   TWO FINGERS: pan / zoom   •   TAP: select");
         hint.setTextColor(0xFFEAF0F7);
-        hint.setTextSize(11);
+        hint.setTextSize(10);
+        hint.setTypeface(null, android.graphics.Typeface.BOLD);
         hint.setPadding(dp(10), dp(7), dp(10), dp(7));
         hint.setBackgroundColor(0xB31A2432);
         FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
@@ -300,16 +322,17 @@ public final class MainActivity extends Activity {
     private Button addButton(LinearLayout parent, String label, Runnable action) {
         Button button = new Button(this);
         button.setText(label);
-        button.setTextSize(11);
+        button.setTextSize(10);
+        button.setTypeface(null, android.graphics.Typeface.BOLD);
         button.setAllCaps(false);
         button.setTextColor(Color.WHITE);
-        button.setMinHeight(dp(38));
-        button.setMinimumHeight(dp(38));
-        button.setPadding(dp(7), 0, dp(7), 0);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF33475E));
+        button.setMinHeight(dp(40));
+        button.setMinimumHeight(dp(40));
+        button.setPadding(dp(10), 0, dp(10), 0);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF344B66));
         button.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
         params.setMargins(dp(2), dp(2), dp(2), dp(2));
         parent.addView(button, params);
         return button;
@@ -320,6 +343,7 @@ public final class MainActivity extends Activity {
         label.setText(text);
         label.setTextColor(0xFF9DB5CF);
         label.setTextSize(10);
+        label.setTypeface(null, android.graphics.Typeface.BOLD);
         label.setPadding(dp(3), dp(4), dp(3), 0);
         parent.addView(label);
     }
@@ -350,28 +374,101 @@ public final class MainActivity extends Activity {
 
     private static final class EngineView extends GLSurfaceView {
         private final SelectionCallback selectionCallback;
+        private final float touchSlop;
+        private float downX, downY, lastX, lastY, lastSpan;
+        private boolean moved;
+        private boolean multiTouch;
 
         EngineView(Context context, SelectionCallback selectionCallback) {
             super(context);
             this.selectionCallback = selectionCallback;
+            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setEGLContextClientVersion(2);
             setPreserveEGLContextOnPause(true);
             setRenderer(new EngineRenderer());
             setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         }
 
+        private float span(MotionEvent event) {
+            if (event.getPointerCount() < 2) return 0.0f;
+            float dx = event.getX(0) - event.getX(1);
+            float dy = event.getY(0) - event.getY(1);
+            return (float) Math.sqrt(dx * dx + dy * dy);
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                final float x = event.getX();
-                final float y = event.getY();
-                final int width = getWidth();
-                final int height = getHeight();
-                queueEvent(() -> {
-                    NativeBridge.nativeTouch(x, y, width, height);
-                    final String name = NativeBridge.nativeSelectedName();
-                    post(() -> selectionCallback.onSelected(name));
-                });
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = lastX = event.getX();
+                downY = lastY = event.getY();
+                moved = false;
+                multiTouch = false;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                multiTouch = true;
+                lastX = (event.getX(0) + event.getX(1)) * 0.5f;
+                lastY = (event.getY(0) + event.getY(1)) * 0.5f;
+                lastSpan = span(event);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (event.getPointerCount() >= 2) {
+                    multiTouch = true;
+                    float cx = (event.getX(0) + event.getX(1)) * 0.5f;
+                    float cy = (event.getY(0) + event.getY(1)) * 0.5f;
+                    float currentSpan = span(event);
+                    float panX = (cx - lastX) / Math.max(1.0f, getWidth());
+                    float panY = (cy - lastY) / Math.max(1.0f, getHeight());
+                    float zoom = lastSpan > 1.0f && currentSpan > 1.0f
+                            ? (float) Math.log(currentSpan / lastSpan) : 0.0f;
+                    if (Math.abs(cx-lastX) + Math.abs(cy-lastY) > touchSlop ||
+                            Math.abs(zoom) > 0.002f) moved = true;
+                    lastX = cx;
+                    lastY = cy;
+                    lastSpan = currentSpan;
+                    queueEvent(() -> NativeBridge.nativeCameraGesture(0, 0,
+                            panX, panY, zoom));
+                } else {
+                    float x = event.getX();
+                    float y = event.getY();
+                    float dx = x - lastX;
+                    float dy = y - lastY;
+                    if (Math.abs(x-downX) + Math.abs(y-downY) > touchSlop) moved = true;
+                    if (!multiTouch && moved) {
+                        float orbitX = dx / Math.max(1.0f, getWidth());
+                        float orbitY = dy / Math.max(1.0f, getHeight());
+                        queueEvent(() -> NativeBridge.nativeCameraGesture(
+                                orbitX, orbitY, 0, 0, 0));
+                    }
+                    lastX = x;
+                    lastY = y;
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                if (!moved && !multiTouch) {
+                    final float x = event.getX();
+                    final float y = event.getY();
+                    final int width = getWidth();
+                    final int height = getHeight();
+                    queueEvent(() -> {
+                        NativeBridge.nativeTouch(x, y, width, height);
+                        final String name = NativeBridge.nativeSelectedName();
+                        post(() -> selectionCallback.onSelected(name));
+                    });
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                moved = false;
+                multiTouch = false;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_POINTER_UP) {
+                multiTouch = true;
+                return true;
             }
             return true;
         }
