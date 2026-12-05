@@ -21,6 +21,7 @@ add_library(meshy_engine STATIC
     Engine/Physics/PhysicsWorld.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
+    Engine/World/RoadNetwork.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
     Engine/Platform/Android/AndroidAudioOutput.cpp
     Editor/Editor.cpp
@@ -86,6 +87,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
 
+    add_executable(road_network_test Tests/road_network_test.cpp)
+    target_link_libraries(road_network_test PRIVATE meshy_engine)
+    add_test(NAME road_network_test COMMAND road_network_test)
+
     add_executable(world_partition_scene_test Tests/world_partition_scene_test.cpp)
     target_link_libraries(world_partition_scene_test PRIVATE meshy_engine)
     add_test(NAME world_partition_scene_test COMMAND world_partition_scene_test)
@@ -104,6 +109,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         transform_gizmo_test
         world_partition_test
         world_partition_scene_test
+        road_network_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
