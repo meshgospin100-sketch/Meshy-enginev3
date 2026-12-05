@@ -13,6 +13,7 @@ add_library(meshy_engine STATIC
     Engine/Renderer/Camera.cpp
     Engine/Renderer/Mesh.cpp
     Engine/Assets/ObjImporter.cpp
+    Engine/Assets/GltfImporter.cpp
     Engine/Scene/Scene.cpp
     Engine/Scene/SceneSerializer.cpp
     Engine/Scene/GameObject.cpp
@@ -69,6 +70,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(runtime_systems_test PRIVATE meshy_engine)
     add_test(NAME runtime_systems_test COMMAND runtime_systems_test)
 
+    add_executable(gltf_importer_test Tests/gltf_importer_test.cpp)
+    target_link_libraries(gltf_importer_test PRIVATE meshy_engine)
+    add_test(NAME gltf_importer_test COMMAND gltf_importer_test)
+
     # The tests use assert() as their check primitive. Keep assertions enabled
     # in Release too, so the expressions are evaluated in CI builds.
     set(MESHY_TEST_TARGETS
@@ -81,6 +86,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         application_physics_test
         obj_importer_test
         runtime_systems_test
+        gltf_importer_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
