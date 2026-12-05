@@ -22,6 +22,13 @@ int main() {
     const meshy::MeshHandle handle = renderer.createMesh(cube);
     assert(static_cast<bool>(handle));
     renderer.drawMesh(handle, vp, meshy::Mat4::identity(), {1,0,0,1});
+    const meshy::TextureHandle texture =
+        renderer.createTexture2D(1, 1, {255, 128, 64, 255});
+    assert(static_cast<bool>(texture));
+    assert(!renderer.createTexture2D(0, 1, {}));
+    renderer.drawMeshPbr(handle, vp, meshy::Mat4::identity(),
+                         {0, 0, 5}, {1, 1, 1, 1}, 0.2f, 0.5f, texture);
+    assert(renderer.destroyTexture(texture));
     assert(renderer.destroyMesh(handle));
     renderer.shutdown();
 }
