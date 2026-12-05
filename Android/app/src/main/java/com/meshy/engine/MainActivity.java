@@ -45,6 +45,10 @@ public final class MainActivity extends Activity {
     private LinearLayout toolsPanel;
     private Button playButton;
     private boolean playing;
+    private boolean terrainSculpting;
+    private int activeTerrainBrush;
+    private float terrainBrushRadius = 3.0f;
+    private float terrainBrushStrength = 0.18f;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -167,6 +171,11 @@ public final class MainActivity extends Activity {
         addButton(toolsPanel, "Lower", () -> terrainBrush(1));
         addButton(toolsPanel, "Smooth", () -> terrainBrush(2));
         addButton(toolsPanel, "Flatten", () -> terrainBrush(3));
+        addButton(toolsPanel, "Brush size -", () -> terrainBrushRadius = Math.max(0.5f, terrainBrushRadius - 0.5f));
+        addButton(toolsPanel, "Brush size +", () -> terrainBrushRadius = Math.min(12.0f, terrainBrushRadius + 0.5f));
+        addButton(toolsPanel, "Strength -", () -> terrainBrushStrength = Math.max(0.02f, terrainBrushStrength - 0.02f));
+        addButton(toolsPanel, "Strength +", () -> terrainBrushStrength = Math.min(1.0f, terrainBrushStrength + 0.02f));
+        addButton(toolsPanel, "Exit Sculpt", () -> terrainSculpting = false);
         toolsScroll.addView(toolsPanel);
         FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(
                 dp(204), ViewGroup.LayoutParams.MATCH_PARENT,
@@ -386,13 +395,10 @@ public final class MainActivity extends Activity {
     }
 
     private void terrainBrush(int brush) {
-        queueNative(() -> {
-            if (!NativeBridge.nativeTerrainBrush(brush, 16.0f, 16.0f,
-                    5.0f, 0.35f, 0.0f)) {
-                mainHandler.post(() -> Toast.makeText(this,
-                        "Create Terrain before sculpting.", Toast.LENGTH_SHORT).show());
-            }
-        }, false);
+        activeTerrainBrush = brush;
+        terrainSculpting = true;
+        Toast.makeText(this, "Sculpt tool selected. Drag directly on the terrain.",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void move(float x, float y, float z) {
@@ -526,7 +532,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private static final class EngineView extends GLSurfaceView {
+    private final class EngineView extends GLSurfaceView {
         private final SelectionCallback selectionCallback;
         private final float touchSlop;
         private float downX, downY, lastX, lastY, lastSpan;
@@ -559,6 +565,15 @@ public final class MainActivity extends Activity {
             if (action == MotionEvent.ACTION_DOWN) {
                 downX = lastX = event.getX();
                 downY = lastY = event.getY();
+                if (terrainSculpting) {
+                    final float sx = event.getX(), sy = event.getY();
+                    final int vw = getWidth(), vh = getHeight();
+                    queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
+                            sx, sy, vw, vh, 0, terrainBrushRadius, terrainBrushStrength));
+                    moved = false;
+                    multiTouch = false;
+                    return true;
+                }
                 moved = false;
                 multiTouch = false;
                 final float sx=event.getX(), sy=event.getY();
@@ -576,6 +591,10 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (terrainSculpting) {
+                    queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
+                            0, 0, 1, 1, 2, terrainBrushRadius, terrainBrushStrength));
+                }
                 gestureActive = false;
                 gestureActive = false;
                 gizmoStartPending = false;
@@ -604,6 +623,15 @@ public final class MainActivity extends Activity {
                     lastSpan = currentSpan;
                     queueEvent(() -> NativeBridge.nativeCameraGesture(0, 0,
                             panX, panY, zoom));
+                } else if (terrainSculpting) {
+                    final float x = event.getX();
+                    final float y = event.getY();
+                    final int vw = getWidth(), vh = getHeight();
+                    queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
+                            x, y, vw, vh, 1, terrainBrushRadius, terrainBrushStrength));
+                    if (Math.abs(x-downX) + Math.abs(y-downY) > touchSlop) moved = true;
+                    lastX = x;
+                    lastY = y;
                 } else {
                     float x = event.getX();
                     float y = event.getY();
@@ -628,6 +656,14 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
+                if (terrainSculpting && !multiTouch) {
+                    final float sx = event.getX(), sy = event.getY();
+                    final int vw = getWidth(), vh = getHeight();
+                    queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
+                            sx, sy, vw, vh, 2, terrainBrushRadius, terrainBrushStrength));
+                    moved = false;
+                    return true;
+                }
                 gestureActive = false;
                 gizmoStartPending = false;
                 gizmoDragArmed = false;
@@ -650,6 +686,10 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
+                if (terrainSculpting) {
+                    queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
+                            0, 0, 1, 1, 2, terrainBrushRadius, terrainBrushStrength));
+                }
                 gizmoStartPending = false;
                 gizmoDragArmed = false;
                 queueEvent(NativeBridge::nativeEndGizmoDrag);
