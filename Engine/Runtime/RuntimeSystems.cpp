@@ -1094,10 +1094,17 @@ bool GameplayScriptSystem::attach(Scene& scene, Entity entity,
                                   std::string* error) {
     if (!scene.find(entity)) return setError(error, "Cannot attach a script to a missing entity");
     if (!updateProgram.valid(error)) return false;
-    Entry entry;
-    entry.entity = entity;
-    entry.updateProgram = std::move(updateProgram);
-    entries_[entity] = std::move(entry);
+    auto existing = entries_.find(entity);
+    if (existing != entries_.end()) {
+        existing->second.updateProgram = std::move(updateProgram);
+        existing->second.updateInstance = {};
+        existing->second.started = false;
+    } else {
+        Entry entry;
+        entry.entity = entity;
+        entry.updateProgram = std::move(updateProgram);
+        entries_.emplace(entity, std::move(entry));
+    }
     if (error) error->clear();
     return true;
 }
@@ -1132,6 +1139,22 @@ void GameplayScriptSystem::update(Scene& scene, float deltaSeconds) {
             continue;
         }
         Entry& entry = it->second;
+        if (!entry.started) {
+            entry.started = true;
+            auto startEvent = entry.events.find("start");
+            if (startEvent != entry.events.end()) {
+                EventEntry& start = startEvent->second;
+                start.instance = {};
+                start.pending = true;
+                std::string error;
+                if (!vm_.execute(start.program, start.instance, *object,
+                                 deltaSeconds, 256, &error))
+                    start.pending = false;
+                else
+                    start.pending = !start.instance.finished;
+                changed = true;
+            }
+        }
         if (!entry.updateInstance.finished && !entry.updateProgram.instructions.empty()) {
             std::string error;
             if (!vm_.execute(entry.updateProgram, entry.updateInstance, *object,
