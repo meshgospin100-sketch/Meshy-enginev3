@@ -857,7 +857,15 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
         const auto sampleZ = static_cast<std::uint32_t>(std::clamp(
             std::lround(gridZ), 0L, static_cast<long>(terrainField.height() - 1)));
         terrainStrokeFlattenHeight = terrainField.heightAt(sampleX, sampleZ);
-        return JNI_TRUE;
+        const auto selectedBrush = static_cast<meshy::TerrainBrush>(brush);
+        if (!terrainField.applyBrush(selectedBrush, gridX, gridZ,
+                                     radiusWorld / terrainCellSize,
+                                     strength, terrainStrokeFlattenHeight)) {
+            terrainStrokeActive = false;
+            return JNI_FALSE;
+        }
+        terrainMeshData = terrainField.buildMesh();
+        return renderer.updateMesh(terrainMesh, terrainMeshData) ? JNI_TRUE : JNI_FALSE;
     }
     if (!terrainStrokeActive) return JNI_FALSE;
 
