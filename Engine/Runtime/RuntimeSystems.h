@@ -51,6 +51,20 @@ struct MorphTarget {
     std::vector<Vec3> normalDeltas;
 };
 
+struct WeightPaintSample {
+    std::uint32_t vertex = 0;
+    float falloff = 1.0f;
+};
+
+enum class WeightPaintMode { Replace, Add, Subtract };
+
+bool paintSkinWeights(std::vector<SkinInfluence>& influences,
+                      const std::vector<WeightPaintSample>& samples,
+                      std::uint16_t joint, float strength,
+                      WeightPaintMode mode = WeightPaintMode::Replace,
+                      bool normalizeWeights = true,
+                      std::string* error = nullptr);
+
 bool applyMorphTargets(std::vector<MeshVertex>& vertices,
                        const std::vector<MorphTarget>& targets,
                        const std::vector<float>& weights,
