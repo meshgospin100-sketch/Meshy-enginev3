@@ -2,7 +2,9 @@ package com.meshy.engine;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
+import android.widget.Toast;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,10 +18,16 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.IOException;
+
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public final class MainActivity extends Activity {
+    private static final int REQUEST_IMPORT_GLB = 41;
     private interface SelectionCallback { void onSelected(String name); }
     private EngineView engineView;
     private TextView selectedObject;
@@ -53,6 +61,7 @@ public final class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
+        addButton(topBar, "Import GLB", this::chooseGlbFile);
         addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
         addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
         playButton = addButton(topBar, "Play", () -> {
@@ -116,6 +125,53 @@ public final class MainActivity extends Activity {
         root.addView(hint, hintParams);
 
         setContentView(root);
+    }
+
+
+    private void chooseGlbFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"model/gltf-binary", "application/octet-stream"});
+        startActivityForResult(Intent.createChooser(intent, "Select a GLB model"),
+                REQUEST_IMPORT_GLB);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT_GLB || resultCode != RESULT_OK ||
+                data == null || data.getData() == null) return;
+
+        File cachedFile = new File(getCacheDir(),
+                "meshy-import-" + System.currentTimeMillis() + ".glb");
+        try (InputStream input = getContentResolver().openInputStream(data.getData());
+             FileOutputStream output = new FileOutputStream(cachedFile)) {
+            if (input == null) throw new IOException("Could not open the selected file");
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+        } catch (IOException exception) {
+            cachedFile.delete();
+            Toast.makeText(this, "Import file copy failed: " + exception.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (engineView == null) {
+            cachedFile.delete();
+            return;
+        }
+        engineView.queueEvent(() -> {
+            final String result = NativeBridge.nativeImportGlb(cachedFile.getAbsolutePath());
+            cachedFile.delete();
+            final String selected = NativeBridge.nativeSelectedName();
+            mainHandler.post(() -> {
+                if (selectedObject != null) selectedObject.setText("Selected: " + selected);
+                Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
+            });
+        });
     }
 
     private void move(float x, float y, float z) {
