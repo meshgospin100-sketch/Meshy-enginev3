@@ -64,6 +64,10 @@ meshy::GltfAsset importedAsset;
 meshy::Skeleton bindPoseSkeleton;
 meshy::AnimationPlayer importedAnimation;
 std::vector<meshy::GameObject*> importedNodes;
+meshy::ScriptVm scriptVm;
+meshy::ScriptProgram activeScriptProgram;
+meshy::ScriptInstance activeScriptInstance;
+bool scriptActive = false;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -130,6 +134,16 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     if (frameDelta <= 0.0f || frameDelta > 0.25f) frameDelta = 1.0f / 60.0f;
     if (playing) {
         engine.update(frameDelta);
+        if (scriptActive && editor && editor->selected() &&
+            !activeScriptInstance.finished) {
+            std::string scriptError;
+            if (!scriptVm.execute(activeScriptProgram, activeScriptInstance,
+                    *editor->selected(), frameDelta, 256, &scriptError)) {
+                scriptActive = false;
+                meshy::Logger::error("Script execution failed: " + scriptError);
+            }
+            engine.application().scene().synchronizeEcs();
+        }
         elapsedSeconds += frameDelta;
         cubeObject->transform().setRotation({
             18.0f, elapsedSeconds * 32.0f, elapsedSeconds * 11.0f
@@ -226,6 +240,9 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     importedAsset = {};
     bindPoseSkeleton = {};
     importedAnimation.stop();
+    scriptActive = false;
+    activeScriptProgram = {};
+    activeScriptInstance = {};
     renderer.shutdown();
     engine.shutdown();
 }
@@ -621,4 +638,26 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeStopAudio(JNIEnv*, jclass) {
     if (currentAudioVoice) audioEngine.stop(currentAudioVoice);
     currentAudioVoice = {};
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRunScript(
+    JNIEnv* env, jclass, jstring javaSource) {
+    if (!ready || !editor || !editor->selected() || !javaSource)
+        return env->NewStringUTF("Select an object before running a script");
+    const char* rawSource = env->GetStringUTFChars(javaSource, nullptr);
+    if (!rawSource) return env->NewStringUTF("Could not read script source");
+    const std::string source(rawSource);
+    env->ReleaseStringUTFChars(javaSource, rawSource);
+
+    meshy::ScriptProgram compiled;
+    std::string error;
+    if (!meshy::ScriptCompiler::compile(source, compiled, &error))
+        return env->NewStringUTF(error.c_str());
+    activeScriptProgram = std::move(compiled);
+    activeScriptInstance = {};
+    scriptActive = true;
+    playing = true;
+    return env->NewStringUTF("Script compiled. Press Stop to pause its execution.");
 }
