@@ -152,6 +152,63 @@ bool Skeleton::buildPalette(std::vector<Mat4>& palette, std::string* error) cons
     return true;
 }
 
+bool paintSkinWeights(std::vector<SkinInfluence>& influences,
+                      const std::vector<WeightPaintSample>& samples,
+                      std::uint16_t joint, float strength,
+                      WeightPaintMode mode, bool normalizeWeights,
+                      std::string* error) {
+    if (!std::isfinite(strength) || strength < 0.0f || strength > 1.0f)
+        return setError(error, "Weight-paint strength must be within [0, 1]");
+    std::vector<SkinInfluence> result = influences;
+    for (const WeightPaintSample& sample : samples) {
+        if (sample.vertex >= result.size() || !std::isfinite(sample.falloff) ||
+            sample.falloff < 0.0f || sample.falloff > 1.0f)
+            return setError(error, "Weight-paint sample has an invalid vertex or falloff");
+        SkinInfluence& influence = result[sample.vertex];
+        std::size_t slot = 4;
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (influence.joints[i] == joint) { slot = i; break; }
+        }
+        if (slot == 4) {
+            for (std::size_t i = 0; i < 4; ++i) {
+                if (influence.weights[i] <= 1.0e-8f) { slot = i; break; }
+            }
+        }
+        if (slot == 4) {
+            slot = static_cast<std::size_t>(
+                std::min_element(influence.weights.begin(), influence.weights.end()) -
+                influence.weights.begin());
+        }
+        influence.joints[slot] = joint;
+        const float oldWeight = influence.weights[slot];
+        const float amount = strength * sample.falloff;
+        if (mode == WeightPaintMode::Replace)
+            influence.weights[slot] = oldWeight + (strength - oldWeight) * sample.falloff;
+        else if (mode == WeightPaintMode::Add)
+            influence.weights[slot] = std::min(1.0f, oldWeight + amount);
+        else
+            influence.weights[slot] = std::max(0.0f, oldWeight - amount);
+
+        if (normalizeWeights) {
+            float total = 0.0f;
+            for (float weight : influence.weights) {
+                if (!std::isfinite(weight) || weight < 0.0f)
+                    return setError(error, "Existing skin weights are invalid");
+                total += weight;
+            }
+            if (total <= 1.0e-8f) {
+                influence.weights = {{1.0f, 0.0f, 0.0f, 0.0f}};
+                influence.joints[0] = joint;
+            } else {
+                for (float& weight : influence.weights) weight /= total;
+            }
+        }
+    }
+    influences = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
 bool applyMorphTargets(std::vector<MeshVertex>& vertices,
                        const std::vector<MorphTarget>& targets,
                        const std::vector<float>& weights, std::string* error) {
