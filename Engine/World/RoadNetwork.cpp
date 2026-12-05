@@ -94,6 +94,7 @@ RoadId RoadNetwork::addRoad(const RoadSpline& spline,const RoadSettings& setting
 bool RoadNetwork::removeRoad(RoadId id) {
     if(roads_.erase(id)==0) return false;
     rebuildConnections();
+    for(const auto& entry:roads_) rebuild(entry.first,2.0f);
     for(auto it=nodes_.begin();it!=nodes_.end();) {
         if(it->second.connectedRoads.empty()) it=nodes_.erase(it); else ++it;
     }
