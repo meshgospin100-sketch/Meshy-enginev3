@@ -701,6 +701,78 @@ bool ScriptProgram::valid(std::string* error) const {
     return true;
 }
 
+bool ScriptCompiler::compile(const std::string& source,
+                              ScriptProgram& destination,
+                              std::string* error) {
+    ScriptProgram result;
+    result.name = "User Script";
+    std::istringstream input(source);
+    std::string line;
+    std::size_t lineNumber = 0;
+    bool hasHalt = false;
+    const auto lineError = [&](const std::string& message) {
+        return setError(error, "Script line " + std::to_string(lineNumber) + ": " + message);
+    };
+    while (std::getline(input, line)) {
+        ++lineNumber;
+        std::istringstream tokens(line);
+        std::string command;
+        if (!(tokens >> command) || command[0] == '#') continue;
+        if (command.rfind("//", 0) == 0) continue;
+        if (command == "halt") {
+            std::string extra;
+            if (tokens >> extra) return lineError("halt takes no arguments");
+            result.instructions.push_back({ScriptOpcode::Halt});
+            hasHalt = true;
+            continue;
+        }
+        if (command == "wait") {
+            float seconds = 0.0f;
+            std::string extra;
+            if (!(tokens >> seconds) || (tokens >> extra) ||
+                !std::isfinite(seconds) || seconds < 0.0f)
+                return lineError("use: wait seconds (non-negative number)");
+            ScriptInstruction instruction;
+            instruction.opcode = ScriptOpcode::Wait;
+            instruction.immediate = seconds;
+            result.instructions.push_back(instruction);
+            continue;
+        }
+        ScriptOpcode opcode;
+        if (command == "translate") opcode = ScriptOpcode::Translate;
+        else if (command == "set_position") opcode = ScriptOpcode::SetPosition;
+        else if (command == "set_rotation") opcode = ScriptOpcode::SetRotation;
+        else if (command == "set_scale") opcode = ScriptOpcode::SetScale;
+        else return lineError("unknown command '" + command + "'");
+
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        std::string extra;
+        if (!(tokens >> x >> y >> z) || (tokens >> extra) ||
+            !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+            return lineError("transform command requires exactly three finite numbers");
+        for (std::uint8_t reg = 0; reg < 3; ++reg) {
+            ScriptInstruction load;
+            load.opcode = ScriptOpcode::LoadImmediate;
+            load.a = reg;
+            load.immediate = reg == 0 ? x : (reg == 1 ? y : z);
+            result.instructions.push_back(load);
+        }
+        ScriptInstruction transform;
+        transform.opcode = opcode;
+        transform.a = 0;
+        transform.b = 1;
+        transform.c = 2;
+        result.instructions.push_back(transform);
+        if (result.instructions.size() > 4096)
+            return lineError("script exceeds the 4096-instruction limit");
+    }
+    if (!hasHalt) result.instructions.push_back({ScriptOpcode::Halt});
+    if (!result.valid(error)) return false;
+    destination = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
 bool ScriptVm::execute(const ScriptProgram& program, ScriptInstance& instance,
                        GameObject& object, float deltaSeconds,
                        std::uint32_t instructionBudget, std::string* error) const {
