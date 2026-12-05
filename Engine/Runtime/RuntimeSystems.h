@@ -271,6 +271,8 @@ struct AudioClip {
     std::uint32_t channels = 0;
     std::vector<float> samples;
     bool valid() const;
+    static bool loadWavFile(const std::string& path, AudioClip& destination,
+                            std::string* error = nullptr);
 };
 
 struct AudioVoice {
