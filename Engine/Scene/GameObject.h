@@ -56,7 +56,6 @@ public:
 
     const std::string& name() const { return name_; }
     bool active() const { return active_; }
-    bool active() const { return active_; }
     void setActive(bool active) { active_ = active; }
     void setName(std::string name) { name_ = std::move(name); }
 
