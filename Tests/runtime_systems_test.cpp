@@ -61,6 +61,11 @@ int main() {
     influence.joints={0,0,0,0};
     influence.weights={1,0,0,0};
     assert(applySkinning(vertices,{influence},palette));
+    std::vector<SkinInfluence> painted{influence};
+    assert(paintSkinWeights(painted,{{0,1.0f}},1,0.8f));
+    assert(painted[0].joints[1]==1);
+    assert(std::abs(painted[0].weights[0]+painted[0].weights[1]-1.0f)<0.001f);
+    assert(painted[0].weights[1]>0.4f);
     assert(std::abs(vertices[0].position.x-1.0f)<0.001f);
 
     Skeleton animated;
