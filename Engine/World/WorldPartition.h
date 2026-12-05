@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Engine/Math/Math.h"
+#include "Engine/Math/Math.h"\n#include "Engine/ECS/Entity.h"
 
 namespace meshy {
 
