@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.opengl.GLSurfaceView;
@@ -14,6 +15,8 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.function.Consumer;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -31,7 +34,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
 
         FrameLayout root = new FrameLayout(this);
-        engineView = new EngineView(this);
+        engineView = new EngineView(this, this::onViewportSelection);
         root.addView(engineView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -127,6 +130,10 @@ public final class MainActivity extends Activity {
         queueNative(() -> NativeBridge.nativeScaleSelected(factor, factor, factor), true);
     }
 
+    private void onViewportSelection(String name) {
+        if (selectedObject != null) selectedObject.setText("Selected: " + name);
+    }
+
     private void queueNative(Runnable operation, boolean refreshSelection) {
         if (engineView == null) return;
         engineView.queueEvent(() -> {
@@ -192,12 +199,31 @@ public final class MainActivity extends Activity {
     }
 
     private static final class EngineView extends GLSurfaceView {
-        EngineView(Context context) {
+        private final Consumer<String> selectionCallback;
+
+        EngineView(Context context, Consumer<String> selectionCallback) {
             super(context);
+            this.selectionCallback = selectionCallback;
             setEGLContextClientVersion(2);
             setPreserveEGLContextOnPause(true);
             setRenderer(new EngineRenderer());
             setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                final float x = event.getX();
+                final float y = event.getY();
+                final int width = getWidth();
+                final int height = getHeight();
+                queueEvent(() -> {
+                    NativeBridge.nativeTouch(x, y, width, height);
+                    final String name = NativeBridge.nativeSelectedName();
+                    post(() -> selectionCallback.accept(name));
+                });
+            }
+            return true;
         }
     }
 
