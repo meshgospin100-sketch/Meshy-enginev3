@@ -301,6 +301,8 @@ public final class MainActivity extends Activity {
             final String selected = NativeBridge.nativeSelectedName();
             mainHandler.post(() -> {
                 if (selectedObject != null) selectedObject.setText("Selected: " + selected);
+                refreshInspector();
+                refreshOutliner();
                 Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
             });
         });
