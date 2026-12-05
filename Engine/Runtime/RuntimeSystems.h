@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -276,6 +277,7 @@ private:
         bool looping = false;
     };
     std::uint32_t nextId_ = 1;
+    mutable std::mutex mutex_;
     std::vector<Voice> voices_;
 };
 
