@@ -74,9 +74,11 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     });
 
     renderer.beginFrame(0.055f, 0.075f, 0.105f, 1.0f);
-    renderer.drawMesh(cubeMesh, camera.viewProjection(),
-                      cubeObject->transform().worldMatrix(),
-                      {0.95f, 0.56f, 0.16f, 1.0f});
+    renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
+                         cubeObject->transform().worldMatrix(),
+                         camera.position(),
+                         {0.95f, 0.56f, 0.16f, 1.0f},
+                         0.18f, 0.34f);
 }
 
 extern "C" JNIEXPORT void JNICALL
