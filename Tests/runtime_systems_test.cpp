@@ -3,12 +3,21 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
 #include <memory>
 #include <vector>
 
 using namespace meshy;
 
 namespace {
+void appendU16(std::vector<std::uint8_t>& bytes, std::uint16_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 8U));
+}
+void appendText(std::vector<std::uint8_t>& bytes, const char* text) {
+    while (*text) bytes.push_back(static_cast<std::uint8_t>(*text++));
+}
 void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
     bytes.push_back(static_cast<std::uint8_t>(value));
     bytes.push_back(static_cast<std::uint8_t>(value >> 8U));
@@ -161,6 +170,27 @@ int main() {
     assert(vm.execute(program,instance,vmObject,1.0f/60.0f));
     assert(instance.finished);
     assert(std::abs(vmObject.transform().position().x-1.5f)<0.001f);
+
+    // WAV PCM16 decoding into the runtime audio clip format.
+    std::vector<std::uint8_t> wav;
+    appendText(wav,"RIFF"); appendU32(wav,40); appendText(wav,"WAVE");
+    appendText(wav,"fmt "); appendU32(wav,16);
+    appendU16(wav,1); appendU16(wav,1); appendU32(wav,8000);
+    appendU32(wav,16000); appendU16(wav,2); appendU16(wav,16);
+    appendText(wav,"data"); appendU32(wav,4);
+    appendU16(wav,16384); appendU16(wav,static_cast<std::uint16_t>(-16384));
+    const std::string wavPath="/tmp/meshy_engine_test.wav";
+    { std::ofstream file(wavPath,std::ios::binary);
+      file.write(reinterpret_cast<const char*>(wav.data()),
+                 static_cast<std::streamsize>(wav.size())); }
+    AudioClip decodedWav;
+    std::string wavError;
+    assert(AudioClip::loadWavFile(wavPath,decodedWav,&wavError));
+    assert(decodedWav.valid() && decodedWav.channels==1 &&
+           decodedWav.sampleRate==8000 && decodedWav.samples.size()==2);
+    assert(std::abs(decodedWav.samples[0]-0.5f)<0.001f);
+    assert(std::abs(decodedWav.samples[1]+0.5f)<0.001f);
+    std::remove(wavPath.c_str());
 
     // Deterministic PCM mixing (mono to stereo).
     auto audio=std::make_shared<AudioClip>();
