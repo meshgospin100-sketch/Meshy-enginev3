@@ -38,13 +38,24 @@ struct GltfMaterial {
     std::int32_t metallicRoughnessImage = -1;
 };
 
+struct GltfSkin {
+    std::string name;
+    // glTF JOINTS_0 values index this skin-local list, not the global node array.
+    std::vector<std::uint32_t> jointNodeIndices;
+    std::vector<Mat4> inverseBindMatrices;
+};
+
 struct GltfAsset {
     std::vector<GltfPrimitive> primitives;
     std::vector<GltfNode> nodes;
     Skeleton skeleton;
+    std::vector<GltfSkin> skins;
     std::vector<AnimationClip> animations;
     std::vector<GltfMaterial> materials;
     std::vector<GltfImageSource> images;
+
+    bool buildSkinPalette(std::size_t skinIndex, std::vector<Mat4>& palette,
+                          std::string* error = nullptr) const;
 };
 
 class GltfImporter {
