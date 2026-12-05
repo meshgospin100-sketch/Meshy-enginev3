@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -120,7 +121,7 @@ public:
     bool playing() const { return current_.clip != nullptr; }
     bool blending() const { return next_.clip != nullptr; }
     float blendWeight() const { return fadeDuration_ > 0.0f
-        ? saturate(fadeElapsed_ / fadeDuration_) : 1.0f; }
+        ? std::clamp(fadeElapsed_ / fadeDuration_, 0.0f, 1.0f) : 1.0f; }
 private:
     struct Playback { const AnimationClip* clip = nullptr; float time = 0.0f; bool loop = true; };
     Skeleton basePose_;
