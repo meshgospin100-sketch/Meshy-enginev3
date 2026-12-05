@@ -186,7 +186,8 @@ public final class MainActivity extends Activity {
         hintParams.setMargins(dp(8), 0, dp(8), dp(8));
         root.addView(hint, hintParams);
 
-        setContentView(root);\n        refreshOutliner();
+        setContentView(root);
+        refreshOutliner();
     }
 
 
@@ -483,6 +484,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                queueEvent(NativeBridge::nativeEndGizmoDrag);
                 multiTouch = true;
                 lastX = (event.getX(0) + event.getX(1)) * 0.5f;
                 lastY = (event.getY(0) + event.getY(1)) * 0.5f;
