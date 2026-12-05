@@ -43,6 +43,11 @@ meshy::TerrainHeightfield terrainField;
 meshy::GameObject* terrainObject = nullptr;
 meshy::GameObject* cubeObject = nullptr;
 bool terrainCreated = false;
+bool terrainStrokeActive = false;
+float terrainStrokeLastX = 0.0f;
+float terrainStrokeLastZ = 0.0f;
+float terrainStrokeFlattenHeight = 0.0f;
+constexpr float terrainCellSize = 0.5f;
 float elapsedSeconds = 0.0f;
 float nextObjectOffset = 2.0f;
 std::chrono::steady_clock::time_point previousFrame{};
@@ -140,6 +145,55 @@ meshy::Ray makeScreenRay(float sx,float sy,int vw,int vh) {
  const float tangent=std::tan(meshy::radians(55.0f)*0.5f);
  const meshy::Vec3 f=camera.forward(), r=camera.right(), u=meshy::normalized(meshy::cross(r,f));
  return {camera.position(),meshy::normalized(f+r*(nx*tangent*w/h)+u*(ny*tangent))};
+}
+
+bool intersectTerrainTriangle(const meshy::Ray& ray, meshy::Vec3 a,
+                              meshy::Vec3 b, meshy::Vec3 c, float& distance) {
+    const meshy::Vec3 edge1 = b - a;
+    const meshy::Vec3 edge2 = c - a;
+    const meshy::Vec3 p = meshy::cross(ray.direction, edge2);
+    const float determinant = meshy::dot(edge1, p);
+    if (std::abs(determinant) < 1.0e-7f) return false;
+    const float inverse = 1.0f / determinant;
+    const meshy::Vec3 t = ray.origin - a;
+    const float u = meshy::dot(t, p) * inverse;
+    if (u < 0.0f || u > 1.0f) return false;
+    const meshy::Vec3 q = meshy::cross(t, edge1);
+    const float v = meshy::dot(ray.direction, q) * inverse;
+    if (v < 0.0f || u + v > 1.0f) return false;
+    const float hitDistance = meshy::dot(edge2, q) * inverse;
+    if (hitDistance < 0.0f) return false;
+    distance = hitDistance;
+    return true;
+}
+
+bool terrainRaycast(const meshy::Ray& worldRay, float& gridX, float& gridZ) {
+    if (!terrainCreated || !terrainObject || terrainMeshData.indices.empty()) return false;
+    const meshy::Vec3 terrainPosition = terrainObject->transform().worldPosition();
+    const meshy::Ray localRay{worldRay.origin - terrainPosition, worldRay.direction};
+    float closest = std::numeric_limits<float>::max();
+    meshy::Vec3 hitPoint{};
+    const auto& indices = terrainMeshData.indices;
+    const auto& vertices = terrainMeshData.vertices;
+    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const std::uint16_t ia = indices[i];
+        const std::uint16_t ib = indices[i + 1];
+        const std::uint16_t ic = indices[i + 2];
+        if (ia >= vertices.size() || ib >= vertices.size() || ic >= vertices.size()) continue;
+        float distance = 0.0f;
+        if (intersectTerrainTriangle(localRay, vertices[ia].position,
+                                     vertices[ib].position, vertices[ic].position,
+                                     distance) && distance < closest) {
+            closest = distance;
+            hitPoint = localRay.origin + localRay.direction * distance;
+        }
+    }
+    if (closest == std::numeric_limits<float>::max()) return false;
+    gridX = hitPoint.x / terrainCellSize;
+    gridZ = hitPoint.z / terrainCellSize;
+    return gridX >= 0.0f && gridZ >= 0.0f &&
+           gridX <= static_cast<float>(terrainField.width() - 1) &&
+           gridZ <= static_cast<float>(terrainField.height() - 1);
 }
 bool gizmoHandleHit(const meshy::Ray& ray,meshy::Vec3 pivot) {
  const float tol=std::max(0.10f,meshy::length(camera.position()-pivot)*0.018f);
@@ -762,15 +816,69 @@ Java_com_meshy_engine_NativeBridge_nativeCreateTerrain(JNIEnv*, jclass) {
         terrainObject = nullptr;
     }
     if (terrainMesh) renderer.destroyMesh(terrainMesh);
-    if (!terrainField.create(33, 33, 1.0f)) return;
+    terrainStrokeActive = false;
+    if (!terrainField.create(129, 129, terrainCellSize)) return;
     terrainMeshData = terrainField.buildMesh();
     terrainMesh = renderer.createMesh(terrainMeshData);
     if (!terrainMesh) return;
     terrainObject = &engine.application().scene().createObject("Terrain");
-    terrainObject->transform().setPosition({-16.0f, 0.0f, -16.0f});
+    terrainObject->transform().setPosition({-32.0f, 0.0f, -32.0f});
     terrainCreated = true;
     editor->select(terrainObject);
     engine.application().scene().synchronizeEcs();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
+    JNIEnv*, jclass, jint brush, jfloat screenX, jfloat screenY,
+    jint viewportWidth, jint viewportHeight, jint phase,
+    jfloat radiusWorld, jfloat strength) {
+    if (!ready || !terrainCreated || !terrainMesh || viewportWidth <= 0 ||
+        viewportHeight <= 0 || !std::isfinite(radiusWorld) ||
+        radiusWorld <= 0.0f || !std::isfinite(strength)) return JNI_FALSE;
+    if (phase == 2) {
+        terrainStrokeActive = false;
+        return JNI_TRUE;
+    }
+    if (brush < 0 || brush > 3 || (phase != 0 && phase != 1)) return JNI_FALSE;
+    const meshy::Ray ray = makeScreenRay(screenX, screenY, viewportWidth, viewportHeight);
+    float gridX = 0.0f;
+    float gridZ = 0.0f;
+    if (!terrainRaycast(ray, gridX, gridZ)) {
+        if (phase == 0) terrainStrokeActive = false;
+        return JNI_FALSE;
+    }
+    if (phase == 0) {
+        terrainStrokeActive = true;
+        terrainStrokeLastX = gridX;
+        terrainStrokeLastZ = gridZ;
+        const auto sampleX = static_cast<std::uint32_t>(std::clamp(
+            std::lround(gridX), 0L, static_cast<long>(terrainField.width() - 1)));
+        const auto sampleZ = static_cast<std::uint32_t>(std::clamp(
+            std::lround(gridZ), 0L, static_cast<long>(terrainField.height() - 1)));
+        terrainStrokeFlattenHeight = terrainField.heightAt(sampleX, sampleZ);
+        return JNI_TRUE;
+    }
+    if (!terrainStrokeActive) return JNI_FALSE;
+
+    const float radiusGrid = radiusWorld / terrainCellSize;
+    const float dx = gridX - terrainStrokeLastX;
+    const float dz = gridZ - terrainStrokeLastZ;
+    const float distance = std::sqrt(dx * dx + dz * dz);
+    const float spacing = std::max(0.35f, radiusGrid * 0.22f);
+    const int steps = std::max(1, static_cast<int>(std::ceil(distance / spacing)));
+    const meshy::TerrainBrush selectedBrush = static_cast<meshy::TerrainBrush>(brush);
+    for (int step = 1; step <= steps; ++step) {
+        const float t = static_cast<float>(step) / static_cast<float>(steps);
+        const float x = terrainStrokeLastX + dx * t;
+        const float z = terrainStrokeLastZ + dz * t;
+        if (!terrainField.applyBrush(selectedBrush, x, z, radiusGrid,
+                                     strength, terrainStrokeFlattenHeight)) return JNI_FALSE;
+    }
+    terrainStrokeLastX = gridX;
+    terrainStrokeLastZ = gridZ;
+    terrainMeshData = terrainField.buildMesh();
+    return renderer.updateMesh(terrainMesh, terrainMeshData) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
