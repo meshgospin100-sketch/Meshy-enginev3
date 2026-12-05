@@ -17,8 +17,8 @@
 - **Scripting:** native C++ behaviour lifecycle hooks, a bounded 16-register bytecode VM, a transform-command source compiler and an Android multiline script editor with compile/run controls.
 - **Audio:** PCM mono/stereo clip validation, voice management, resampling and a software stereo mixer.
 - **Lighting and shadows:** directional-light data, Cook-Torrance lighting evaluation, CPU shadow-depth storage and 3x3 percentage-closer visibility sampling.
-- **Android host and rendering:** landscape GLSurfaceView, JNI bridge, native GLES2 renderer, indexed/dynamic GPU mesh buffers, depth testing, back-face culling, rendered preview objects and an Android GLB document picker.
-- **Automated tests:** scene/ECS/transform/physics/renderer/serialization/OBJ tests plus runtime-system and GLB-importer tests.
+- **Android host and rendering:** landscape GLSurfaceView, JNI bridge, native GLES2 renderer, indexed/dynamic GPU mesh buffers, cached local mesh bounds, conservative transformed-AABB frustum culling, depth testing, back-face culling, rendered preview objects and an Android GLB document picker.
+- **Automated tests:** scene/ECS/transform/physics/renderer/serialization/OBJ tests plus runtime-system, GLB-importer and frustum-culling tests.
 
 ## Build and test
 
