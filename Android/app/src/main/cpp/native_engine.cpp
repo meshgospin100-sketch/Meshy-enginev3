@@ -254,7 +254,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     if (editorZAxisMesh) renderer.drawMeshPbr(editorZAxisMesh, camera.viewProjection(),
         meshy::Mat4::identity(), camera.position(), {0.16f, 0.42f, 0.88f, 1.0f}, 0.0f, 0.8f);
     for (const auto& object : engine.application().scene().objects()) {
-        if (!object || object.get() == terrainObject) continue;
+        if (!object || !object->active() || object.get() == terrainObject) continue;
         const bool selected = editor && editor->selected() == object.get();
         const auto imported = std::find_if(importedDraws.begin(), importedDraws.end(),
             [&object](const ImportedDraw& draw) { return draw.object == object.get(); });
@@ -266,13 +266,13 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
                              object->transform().worldMatrix(), camera.position(),
                              tint, 0.12f, 0.48f);
     }
-    if (terrainCreated && terrainMesh && terrainObject) {
+    if (terrainCreated && terrainMesh && terrainObject && terrainObject->active()) {
         renderer.drawMeshPbr(terrainMesh, camera.viewProjection(),
             terrainObject->transform().worldMatrix(), camera.position(),
             {0.28f, 0.48f, 0.24f, 1.0f}, 0.0f, 0.92f);
     }
     for (const ImportedDraw& draw : importedDraws) {
-        if (!draw.object || !draw.handle) continue;
+        if (!draw.object || !draw.object->active() || !draw.handle) continue;
         const bool selected = editor && editor->selected() == draw.object;
         meshy::Color tint = draw.baseColor;
         if (selected) {
