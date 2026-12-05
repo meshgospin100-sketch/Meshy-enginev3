@@ -192,6 +192,16 @@ int main() {
     assert(std::abs(decodedWav.samples[1]+0.5f)<0.001f);
     std::remove(wavPath.c_str());
 
+    ScriptProgram sourceProgram;
+    std::string compileError;
+    assert(ScriptCompiler::compile(
+        "# Translate the selected object\ntranslate 0.5 1.0 -0.25\nwait 0.1\nhalt\n",
+        sourceProgram, &compileError));
+    assert(sourceProgram.valid());
+    ScriptProgram invalidSource;
+    assert(!ScriptCompiler::compile("teleport 1 2 3\n", invalidSource, &compileError));
+    assert(!compileError.empty());
+
     // Deterministic PCM mixing (mono to stereo).
     auto audio=std::make_shared<AudioClip>();
     audio->sampleRate=48000; audio->channels=1; audio->samples={0.5f,0.25f};
