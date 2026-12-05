@@ -204,6 +204,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     ready = false;
     audioOutput.shutdown();
+    if (currentAudioVoice) audioEngine.stop(currentAudioVoice);
+    currentAudioVoice = {};
     editorHistory.reset();
     editor.reset();
     playing = false;
