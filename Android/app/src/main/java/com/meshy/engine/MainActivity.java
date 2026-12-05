@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.widget.Toast;
 import android.os.Bundle;
 import android.os.Handler;
@@ -127,6 +129,26 @@ public final class MainActivity extends Activity {
         setContentView(root);
     }
 
+
+
+    public static int[] decodeImageToArgb(byte[] encoded) {
+        if (encoded == null || encoded.length == 0) return null;
+        Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.length);
+        if (bitmap == null) return null;
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        long count = (long) width * height;
+        if (width <= 0 || height <= 0 || count > 16L * 1024L * 1024L) {
+            bitmap.recycle();
+            return null;
+        }
+        int[] result = new int[(int) count + 2];
+        result[0] = width;
+        result[1] = height;
+        bitmap.getPixels(result, 2, width, 0, 0, width, height);
+        bitmap.recycle();
+        return result;
+    }
 
     private void chooseGlbFile() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
