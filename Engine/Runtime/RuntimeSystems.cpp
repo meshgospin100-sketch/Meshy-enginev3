@@ -395,7 +395,7 @@ MeshData TerrainHeightfield::buildMesh() const {
                             at(static_cast<int>(x)-1,static_cast<int>(z)))/(2.0f*cellSize_);
             const float dz=(at(static_cast<int>(x),static_cast<int>(z)+1)-
                             at(static_cast<int>(x),static_cast<int>(z)-1))/(2.0f*cellSize_);
-            const Vec3 normal=normalized({-dx,1.0f,-dz});
+            const Vec3 normal=normalized(Vec3{-dx,1.0f,-dz});
             mesh.vertices.push_back({
                 {static_cast<float>(x)*cellSize_,heightAt(x,z),
                  static_cast<float>(z)*cellSize_},
@@ -604,7 +604,6 @@ void AudioEngine::mix(float* output, std::size_t frames, std::uint32_t outputRat
             voice.cursor+=step;
         }
     }
-    for (float& value:std::vector<float>(output,output+frames*2)) (void)value;
     for (auto it=voices_.begin();it!=voices_.end();) {
         const std::size_t count=it->clip->samples.size()/it->clip->channels;
         if (!it->looping && it->cursor>=static_cast<double>(count)) it=voices_.erase(it);
