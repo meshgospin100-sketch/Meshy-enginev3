@@ -211,6 +211,42 @@ private:
     std::vector<Entry> entries_;
 };
 
+enum class ScriptOpcode {
+    Nop, Halt, LoadImmediate, MoveRegister, Add, Multiply, Sine,
+    SetPosition, Translate, SetRotation, SetScale,
+    Jump, JumpIfLess, Wait
+};
+
+struct ScriptInstruction {
+    ScriptOpcode opcode = ScriptOpcode::Nop;
+    std::uint8_t a = 0;
+    std::uint8_t b = 0;
+    std::uint8_t c = 0;
+    float immediate = 0.0f;
+    std::int32_t target = -1;
+};
+
+struct ScriptProgram {
+    std::string name;
+    std::vector<ScriptInstruction> instructions;
+    bool valid(std::string* error = nullptr) const;
+};
+
+struct ScriptInstance {
+    std::array<float, 16> registers{};
+    std::size_t programCounter = 0;
+    float waitSeconds = 0.0f;
+    bool finished = false;
+};
+
+class ScriptVm {
+public:
+    bool execute(const ScriptProgram& program, ScriptInstance& instance,
+                 GameObject& object, float deltaSeconds,
+                 std::uint32_t instructionBudget = 256,
+                 std::string* error = nullptr) const;
+};
+
 struct AudioClip {
     std::uint32_t sampleRate = 0;
     std::uint32_t channels = 0;
