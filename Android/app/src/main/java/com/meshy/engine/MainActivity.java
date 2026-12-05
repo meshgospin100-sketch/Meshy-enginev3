@@ -269,7 +269,7 @@ public final class MainActivity extends Activity {
         source.setInputType(InputType.TYPE_CLASS_TEXT |
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE |
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        source.setText("translate 0 1 0\\nhalt");
+        source.setText("translate 0 1 0\nhalt");
         form.addView(source);
 
         new AlertDialog.Builder(this)
@@ -283,8 +283,13 @@ public final class MainActivity extends Activity {
                     if (engineView == null) return;
                     engineView.queueEvent(() -> {
                         final String result = NativeBridge.nativeBindScriptEvent(name, script);
-                        mainHandler.post(() ->
-                                Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show());
+                        mainHandler.post(() -> {
+                            Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
+                            if (result.startsWith("Event '")) {
+                                playing = true;
+                                if (playButton != null) playButton.setText("Stop");
+                            }
+                        });
                     });
                 })
                 .show();
