@@ -12,6 +12,7 @@
 #include "Engine/Core/Engine.h"
 #include "Engine/Core/Logger.h"
 #include "Editor/Editor.h"
+#include "Editor/TransformGizmo.h"
 #include "Engine/Runtime/RuntimeSystems.h"
 #include "Engine/Platform/Android/AndroidAudioOutput.h"
 #include "Engine/Renderer/Camera.h"
@@ -28,6 +29,9 @@ meshy::Renderer renderer;
 std::unique_ptr<meshy::Editor> editor;
 std::unique_ptr<meshy::EditorHistory> editorHistory;
 meshy::Camera camera;
+meshy::TransformGizmoDrag gizmoDrag;
+meshy::GizmoOperation gizmoOperation = meshy::GizmoOperation::Translate;
+meshy::GizmoConstraint gizmoConstraint = meshy::GizmoConstraint::X;
 meshy::MeshHandle cubeMesh{};
 meshy::MeshHandle terrainMesh{};
 meshy::MeshHandle editorGridMesh{};
@@ -129,6 +133,34 @@ meshy::MeshData makeEditorAxisZ(float extent, float thickness) {
     };
     mesh.indices = {0,1,2,0,2,3};
     return mesh;
+}
+
+
+meshy::Ray makeScreenRay(float sx,float sy,int vw,int vh) {
+ const float w=static_cast<float>(std::max(1,vw)), h=static_cast<float>(std::max(1,vh));
+ const float nx=sx/w*2.0f-1.0f, ny=1.0f-sy/h*2.0f;
+ const float tangent=std::tan(meshy::radians(55.0f)*0.5f);
+ const meshy::Vec3 f=camera.forward(), r=camera.right(), u=meshy::normalized(meshy::cross(r,f));
+ return {camera.position(),meshy::normalized(f+r*(nx*tangent*w/h)+u*(ny*tangent))};
+}
+bool gizmoHandleHit(const meshy::Ray& ray,meshy::Vec3 pivot) {
+ const float tol=std::max(0.10f,meshy::length(camera.position()-pivot)*0.018f);
+ if(gizmoOperation==meshy::GizmoOperation::Rotate) {
+  const meshy::Vec3 axes[3]={{1,0,0},{0,1,0},{0,0,1}};
+  for(auto axis:axes){meshy::Vec3 hit;if(meshy::intersectRayPlane(ray,pivot,axis,hit)&&std::abs(meshy::length(hit-pivot)-1.25f)<tol*2)return true;}
+  return false;
+ }
+ if(gizmoConstraint==meshy::GizmoConstraint::X||gizmoConstraint==meshy::GizmoConstraint::Y||gizmoConstraint==meshy::GizmoConstraint::Z){
+  const meshy::Vec3 axis=gizmoConstraint==meshy::GizmoConstraint::X?meshy::Vec3{1,0,0}:gizmoConstraint==meshy::GizmoConstraint::Y?meshy::Vec3{0,1,0}:meshy::Vec3{0,0,1};
+  float a=0,t=0;if(!meshy::closestRayAxisPoint(ray,pivot,axis,a,t))return false;
+  return a>0.35f&&a<2.2f&&meshy::length((pivot+axis*a)-(ray.origin+ray.direction*t))<tol;
+ }
+ const meshy::Vec3 n=gizmoConstraint==meshy::GizmoConstraint::XY?meshy::Vec3{0,0,1}:gizmoConstraint==meshy::GizmoConstraint::XZ?meshy::Vec3{0,1,0}:meshy::Vec3{1,0,0};
+ meshy::Vec3 hit;if(!meshy::intersectRayPlane(ray,pivot,n,hit))return false;
+ const auto d=hit-pivot;
+ const float u=gizmoConstraint==meshy::GizmoConstraint::YZ?d.y:d.x;
+ const float v=gizmoConstraint==meshy::GizmoConstraint::XY?d.y:d.z;
+ return std::abs(u)>0.28f&&std::abs(u)<0.85f&&std::abs(v)>0.28f&&std::abs(v)<0.85f;
 }
 
 }
@@ -423,7 +455,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeCameraGesture(
     JNIEnv*, jclass, jfloat orbitX, jfloat orbitY,
     jfloat panX, jfloat panY, jfloat zoomDelta) {
-    if (!ready) return;
+    if (!ready || gizmoDrag.active()) return;
 
     meshy::Vec3 offset = camera.position() - camera.target();
     float radius = meshy::length(offset);
@@ -459,24 +491,9 @@ Java_com_meshy_engine_NativeBridge_nativeTouch(
     JNIEnv*, jclass, jfloat screenX, jfloat screenY, jint viewportWidth, jint viewportHeight) {
     if (!ready || !editor || viewportWidth <= 0 || viewportHeight <= 0) return;
 
-    const float width = static_cast<float>(viewportWidth);
-    const float height = static_cast<float>(viewportHeight);
-    const float ndcX = (screenX / width) * 2.0f - 1.0f;
-    const float ndcY = 1.0f - (screenY / height) * 2.0f;
-    const float aspect = width / height;
-    constexpr float pi = 3.14159265358979323846f;
-    const float tangent = std::tan(55.0f * pi / 360.0f);
-
-    const meshy::Vec3 forward = camera.forward();
-    const meshy::Vec3 right = meshy::normalized(
-        meshy::cross(forward, meshy::Vec3{0.0f, 1.0f, 0.0f}));
-    const meshy::Vec3 up = meshy::normalized(meshy::cross(right, forward));
-    const meshy::Vec3 direction = meshy::normalized(meshy::Vec3{
-        forward.x + right.x * ndcX * tangent * aspect + up.x * ndcY * tangent,
-        forward.y + right.y * ndcX * tangent * aspect + up.y * ndcY * tangent,
-        forward.z + right.z * ndcX * tangent * aspect + up.z * ndcY * tangent
-    });
-    const meshy::Vec3 origin = camera.position();
+    const meshy::Ray ray=makeScreenRay(screenX,screenY,viewportWidth,viewportHeight);
+    const meshy::Vec3 direction=ray.direction;
+    const meshy::Vec3 origin=ray.origin;
 
     float closest = std::numeric_limits<float>::max();
     meshy::GameObject* picked = nullptr;
@@ -801,3 +818,27 @@ Java_com_meshy_engine_NativeBridge_nativeRunScript(
     playing = true;
     return env->NewStringUTF("Script compiled. Press Stop to pause its execution.");
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSetGizmo(JNIEnv*,jclass,jint op,jint c){
+ gizmoDrag.end();gizmoOperation=op==1?meshy::GizmoOperation::Rotate:op==2?meshy::GizmoOperation::Scale:meshy::GizmoOperation::Translate;
+ const meshy::GizmoConstraint cs[]={meshy::GizmoConstraint::X,meshy::GizmoConstraint::Y,meshy::GizmoConstraint::Z,meshy::GizmoConstraint::XY,meshy::GizmoConstraint::XZ,meshy::GizmoConstraint::YZ};
+ if(c>=0&&c<6)gizmoConstraint=cs[c];
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeBeginGizmoDrag(JNIEnv*,jclass,jfloat x,jfloat y,jint w,jint h){
+ if(!ready||playing||!editor||!editor->selected())return;
+ auto* o=editor->selected();const auto pivot=o->transform().worldPosition();const auto ray=makeScreenRay(x,y,w,h);
+ if(!gizmoHandleHit(ray,pivot))return;
+ const auto& t=o->transform();meshy::TransformSnapshot initial{t.position(),t.rotation(),t.scale()};
+ gizmoDrag.begin(gizmoOperation,gizmoConstraint,ray,pivot,camera.forward(),initial);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeUpdateGizmoDrag(JNIEnv*,jclass,jfloat x,jfloat y,jint w,jint h){
+ if(!ready||!editor||!editor->selected()||!gizmoDrag.active())return;
+ meshy::TransformSnapshot result;if(!gizmoDrag.update(makeScreenRay(x,y,w,h),result))return;
+ auto& t=editor->selected()->transform();t.setPosition(result.position);t.setRotation(result.rotation);t.setScale(result.scale);
+ engine.application().scene().synchronizeEcs();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeEndGizmoDrag(JNIEnv*,jclass){gizmoDrag.end();}
