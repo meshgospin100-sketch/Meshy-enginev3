@@ -64,5 +64,7 @@ int main() {
     assert(!restored.deserialize("not a road file",&error));
     assert(network.removeRoad(b));
     assert(network.road(b)==nullptr);
+    assert(network.road(a)->lanes.size()==3);
+    assert(network.validate(&error));
     std::cout<<"Road network tests passed\n";
 }
