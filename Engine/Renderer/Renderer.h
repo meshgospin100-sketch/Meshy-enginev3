@@ -1,13 +1,54 @@
 #pragma once
+
+#include <cstdint>
+#include <unordered_map>
+
+#include "Engine/Math/Math.h"
+#include "Engine/Renderer/Mesh.h"
+
 namespace meshy {
+
 class Renderer {
 public:
+    Renderer() = default;
+    ~Renderer();
+    Renderer(const Renderer&) = delete;
+    Renderer& operator=(const Renderer&) = delete;
+
+    bool initialize();
+    void shutdown();
     void resize(int width, int height);
-    void beginFrame(float r=0.12f, float g=0.14f, float b=0.18f, float a=1.0f);
+    void beginFrame(float r = 0.12f, float g = 0.14f, float b = 0.18f, float a = 1.0f);
+
+    MeshHandle createMesh(const MeshData& mesh);
+    bool destroyMesh(MeshHandle handle);
+    void drawMesh(MeshHandle handle, const Mat4& viewProjection,
+                  const Mat4& model, Color color = {});
+
     int width() const { return width_; }
     int height() const { return height_; }
+    bool isInitialized() const { return initialized_; }
+
 private:
+    struct GpuMesh {
+        std::uint32_t vertexBuffer = 0;
+        std::uint32_t indexBuffer = 0;
+        std::uint32_t indexCount = 0;
+        MeshData cpuData;
+    };
+
+    bool createProgram();
+    std::unordered_map<std::uint32_t, GpuMesh> meshes_;
+    std::uint32_t nextMeshId_ = 1;
+    std::uint32_t program_ = 0;
+    int positionLocation_ = -1;
+    int normalLocation_ = -1;
+    int mvpLocation_ = -1;
+    int modelLocation_ = -1;
+    int colorLocation_ = -1;
     int width_ = 1;
     int height_ = 1;
+    bool initialized_ = false;
 };
-}
+
+} // namespace meshy

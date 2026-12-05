@@ -1,0 +1,27 @@
+#include "Engine/Renderer/Camera.h"
+#include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/Renderer.h"
+
+#include <cassert>
+
+int main() {
+    const meshy::MeshData cube = meshy::makeCubeMesh(2.0f);
+    assert(cube.vertices.size() == 24);
+    assert(cube.indices.size() == 36);
+
+    meshy::Camera camera;
+    camera.setPosition({0,0,5});
+    camera.lookAt({0,0,0});
+    camera.setPerspective(60.0f, 2.0f, 0.1f, 100.0f);
+    const meshy::Mat4 vp = camera.viewProjection();
+    assert(vp.at(0,0) != 0.0f);
+    assert(vp.at(1,1) != 0.0f);
+
+    meshy::Renderer renderer;
+    assert(renderer.initialize());
+    const meshy::MeshHandle handle = renderer.createMesh(cube);
+    assert(static_cast<bool>(handle));
+    renderer.drawMesh(handle, vp, meshy::Mat4::identity(), {1,0,0,1});
+    assert(renderer.destroyMesh(handle));
+    renderer.shutdown();
+}

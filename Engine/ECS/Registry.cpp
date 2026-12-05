@@ -1,16 +1,53 @@
-#include "Engine/ECS/Entity.h"
-#include <cstdint>
-#include <vector>
+#include "Engine/ECS/Registry.h"
+
 namespace meshy {
-class RegistryStorage {
-public:
-    Entity create() {
-        if (!free_.empty()) { auto i=free_.back(); free_.pop_back(); alive_[i]=true; return {i,generations_[i]}; }
-        auto i=static_cast<std::uint32_t>(alive_.size()); alive_.push_back(true); generations_.push_back(0); return {i,0};
+
+Entity Registry::create() {
+    std::uint32_t index = 0;
+    if (!freeIndices_.empty()) {
+        index = freeIndices_.back();
+        freeIndices_.pop_back();
+        alive_[index] = true;
+    } else {
+        index = static_cast<std::uint32_t>(alive_.size());
+        alive_.push_back(true);
+        generations_.push_back(0);
     }
-    bool valid(Entity e) const { return e.index<alive_.size() && alive_[e.index] && generations_[e.index]==e.generation; }
-    bool destroy(Entity e) { if (!valid(e)) return false; alive_[e.index]=false; ++generations_[e.index]; free_.push_back(e.index); return true; }
-private:
-    std::vector<bool> alive_; std::vector<std::uint32_t> generations_, free_;
-};
+    ++aliveCount_;
+    return {index, generations_[index]};
 }
+
+bool Registry::valid(Entity entity) const {
+    return entity.index < alive_.size() &&
+           alive_[entity.index] &&
+           generations_[entity.index] == entity.generation;
+}
+
+bool Registry::destroy(Entity entity) {
+    if (!valid(entity)) return false;
+    for (auto& entry : pools_) entry.second->erase(entity.index);
+    alive_[entity.index] = false;
+    ++generations_[entity.index];
+    freeIndices_.push_back(entity.index);
+    --aliveCount_;
+    return true;
+}
+
+void Registry::clear() {
+    for (std::uint32_t index = 0; index < alive_.size(); ++index) {
+        if (alive_[index]) {
+            alive_[index] = false;
+            ++generations_[index];
+        }
+    }
+    for (auto& entry : pools_) {
+        for (std::uint32_t index = 0; index < alive_.size(); ++index) {
+            entry.second->erase(index);
+        }
+    }
+    freeIndices_.clear();
+    for (std::uint32_t index = 0; index < alive_.size(); ++index) freeIndices_.push_back(index);
+    aliveCount_ = 0;
+}
+
+} // namespace meshy

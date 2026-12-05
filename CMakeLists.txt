@@ -11,7 +11,10 @@ add_library(meshy_engine STATIC
     Engine/Core/Logger.cpp
     Engine/Renderer/Renderer.cpp
     Engine/Renderer/Camera.cpp
+    Engine/Renderer/Mesh.cpp
+    Engine/Assets/ObjImporter.cpp
     Engine/Scene/Scene.cpp
+    Engine/Scene/SceneSerializer.cpp
     Engine/Scene/GameObject.cpp
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
@@ -36,4 +39,46 @@ if(BUILD_TESTING AND NOT ANDROID)
     add_executable(transform_test Tests/transform_test.cpp)
     target_link_libraries(transform_test PRIVATE meshy_engine)
     add_test(NAME transform_test COMMAND transform_test)
-endif()
+
+    add_executable(ecs_test Tests/ecs_test.cpp)
+    target_link_libraries(ecs_test PRIVATE meshy_engine)
+    add_test(NAME ecs_test COMMAND ecs_test)
+
+    add_executable(physics_test Tests/physics_test.cpp)
+    target_link_libraries(physics_test PRIVATE meshy_engine)
+    add_test(NAME physics_test COMMAND physics_test)
+
+    add_executable(renderer_test Tests/renderer_test.cpp)
+    target_link_libraries(renderer_test PRIVATE meshy_engine)
+    add_test(NAME renderer_test COMMAND renderer_test)
+
+    add_executable(scene_serialization_test Tests/scene_serialization_test.cpp)
+    target_link_libraries(scene_serialization_test PRIVATE meshy_engine)
+    add_test(NAME scene_serialization_test COMMAND scene_serialization_test)
+
+    add_executable(application_physics_test Tests/application_physics_test.cpp)
+    target_link_libraries(application_physics_test PRIVATE meshy_engine)
+    add_test(NAME application_physics_test COMMAND application_physics_test)
+
+    add_executable(obj_importer_test Tests/obj_importer_test.cpp)
+    target_link_libraries(obj_importer_test PRIVATE meshy_engine)
+    add_test(NAME obj_importer_test COMMAND obj_importer_test)
+
+    # The tests use assert() as their check primitive. Keep assertions enabled
+    # in Release too, so the expressions are evaluated in CI builds.
+    set(MESHY_TEST_TARGETS
+        scene_test
+        transform_test
+        ecs_test
+        physics_test
+        renderer_test
+        scene_serialization_test
+        application_physics_test
+        obj_importer_test
+    )
+    if(NOT MSVC)
+        foreach(test_target IN LISTS MESHY_TEST_TARGETS)
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endforeach()
+    endif()
+}

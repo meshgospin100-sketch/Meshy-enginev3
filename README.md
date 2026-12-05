@@ -1,44 +1,72 @@
 # Meshy Engine V3
 
-Meshy Engine V3 is an Android-first native C++17 game-engine project by MESH. The Android shell is Java; engine systems and rendering are native C++ and OpenGL ES 2.0. It does not use a WebView.
+**Meshy Engine V3** is an Android-first native C++17 game-engine project by **MESH**. The Android shell is Java, but the engine systems and renderer are native C++ and OpenGL ES 2.0. It does not use a WebView.
 
 ## Implemented systems
 
-- Explicit engine and application lifecycle.
-- Vector, quaternion, matrix, camera projection, view, and TRS math.
-- Parent/child scene hierarchy, cycle rejection, and recursively evaluated world transforms.
-- Generational ECS entities, typed component pools, component lifecycle, multi-component iteration, and stale-handle rejection.
-- Scene/ECS synchronization for names, local transforms, parent handles, and world matrices.
-- Editor selection by entity handle, translation, rotation, scaling, reparenting, and world-matrix access.
-- Fixed-step rigid-body simulation with gravity, forces, impulses, sweep-and-prune broad phase, AABB contacts, restitution, friction, and positional correction.
-- OpenGL ES 2.0 shader compilation, GPU vertex/index buffers, indexed triangle drawing, depth testing, back-face culling, per-object color, and diffuse lighting.
-- Indexed cube generation and file-backed Wavefront OBJ import with polygon triangulation, normal/UV loading, negative indices, and validation.
-- Versioned scene serialization with names, transforms, hierarchy, validation, and cycle checks.
-- Android landscape GLSurfaceView, JNI host, native engine startup, viewport resize, and a rendered 3D preview cube.
-- Eight host-side C++ tests covering hierarchy, editor transforms, ECS lifecycle, physics, rendering data, scene serialization, scene/physics integration, and OBJ import.
+- **Engine lifecycle:** explicit initialize, update, and shutdown flow.
+- **Math:** vector operations, quaternions, column-major matrices, perspective projection, look-at view matrices, and TRS composition.
+- **Scene graph:** named game objects, parent/child hierarchy, cycle rejection, local transforms, and recursively evaluated world transforms.
+- **ECS:** generational entity handles, typed component pools, component add/get/remove, multi-component iteration, and stale-handle rejection.
+- **Scene/ECS connection:** scene objects own ECS entities; name, local transform, parent handle, and evaluated world matrix are synchronized into components.
+- **Editor operations:** selection by entity handle, translation, rotation, scaling, reparenting, and world-matrix access.
+- **Physics:** fixed-step simulation, gravity, force accumulation, impulses, sweep-and-prune broad phase, AABB contacts, restitution, friction, and positional correction. Rigid bodies can drive scene-object transforms through an ECS component.
+- **Rendering:** OpenGL ES 2.0 shader compilation, GPU vertex/index buffers, indexed triangle drawing, depth testing, back-face culling, per-object color, and a directional diffuse-light shader.
+- **Meshes:** indexed cube generation and file-backed Wavefront OBJ import with polygon triangulation, normal/UV loading, negative indices, validation, and explicit 16-bit submesh limits.
+- **Scene files:** versioned `.mshy` scene serialization with quoted names, transforms, hierarchy, parse validation, and cycle checks before replacing a loaded scene.
+- **Android host:** landscape `GLSurfaceView`, JNI bridge, native C++ engine startup, surface resize handling, and a rendered 3D preview cube.
+- **Automated tests:** scene hierarchy, editor transforms, ECS lifecycle, physics collisions, renderer/mesh data, scene serialization, application-to-physics integration, and OBJ import.
 
-## Build requirements
+## Build on a computer or CI
 
-JDK 17, Gradle 8.9, Android SDK platform 35, build tools 35.0.0, Android NDK 27.2.12479018, and CMake 3.22.1.
+Requirements:
+- JDK 17
+- Gradle 8.9
+- Android SDK platform 35 and build tools 35.0.0
+- Android NDK 27.2.12479018
+- CMake 3.22.1
 
-Host tests: run cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release, then cmake --build build/host --parallel, then ctest --test-dir build/host --output-on-failure.
+Build the native host tests:
 
-Android APK: run gradle --no-daemon :app:assembleDebug. The APK output directory is Android/app/build/outputs/apk/debug/.
+```sh
+cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
+cmake --build build/host --parallel
+ctest --test-dir build/host --output-on-failure
+```
 
-GitHub Actions runs host tests and an Android debug build on pushes to main, pull requests, and manual workflow dispatches.
+Build the Android debug APK:
 
-## Current system boundaries
+```sh
+gradle --no-daemon :app:assembleDebug
+```
 
-- Static OBJ meshes are supported. GLB/glTF, skeletal meshes, skinning, morph targets, and animation clips are not implemented yet.
-- Physics currently uses axis-aligned box colliders. Convex/rotated collision shapes, joints, continuous collision detection, and a production broad-phase tree are not implemented yet.
-- The GLES2 renderer is a working indexed-mesh renderer. PBR, shadow maps, clustered lighting, texture sampling, post-processing, and editor gizmos remain future systems.
-- C++ editor operations exist, but a complete on-device visual editor and input/action system are not implemented yet.
-- Version 1 scene files store names, local transforms, and hierarchy; asset references, materials, and physics settings are not serialized yet.
+The APK is written to `Android/app/build/outputs/apk/debug/`. GitHub Actions runs the host tests and Android build on pushes to `main`, pull requests, and manual workflow dispatches.
 
-The implemented systems are real and testable, but this repository is not described as a finished production engine.
+## Current format and system boundaries
+
+- **Model import:** static OBJ meshes are supported. GLB/glTF import, skeletal meshes, skinning, morph targets, and animation clips are not implemented yet.
+- **Physics:** rigid bodies currently use axis-aligned box colliders. Rotated/convex collision shapes, joints, continuous collision detection, and a production broad-phase tree are not implemented yet.
+- **Rendering:** the current renderer is a functional GLES2 indexed-mesh renderer. PBR, shadow maps, clustered lighting, material texture sampling, post-processing, and editor gizmos are future systems.
+- **Editor:** the C++ editor operations exist, but a complete on-device visual editor and input/action system are not implemented yet.
+- **Persistence:** `.mshy` saves object names, local transforms, and parent relationships. Asset references, material assignments, and physics settings are not part of version 1.
+
+These boundaries are documented deliberately: the implemented systems are real and testable, but this repository is not being described as a finished production engine.
 
 ## Repository layout
 
-Engine/Core contains lifecycle code; Engine/Math contains math primitives; Engine/Renderer contains camera, mesh data, and GLES2 renderer; Engine/Scene contains hierarchy and serialization; Engine/ECS contains entities and components; Engine/Physics contains AABB simulation; Engine/Assets contains the OBJ importer; Android/app contains the Java, JNI, and CMake Android host; Editor contains scene operations; Tests contains native tests.
+- `Engine/Core/` — engine and application lifecycle.
+- `Engine/Math/` — shared math primitives.
+- `Engine/Renderer/` — camera, mesh data, and GLES2 renderer.
+- `Engine/Scene/` — object hierarchy and scene serialization.
+- `Engine/ECS/` — entities, components, and registry.
+- `Engine/Physics/` — AABB rigid-body simulation.
+- `Engine/Assets/` — OBJ importer.
+- `Engine/Platform/Android/` — Android logging/platform utilities.
+- `Android/app/` — Java activity, JNI bridge, and Android CMake target.
+- `Editor/` — scene selection and transform operations.
+- `Assets/` — project asset directories.
+- `Tests/` — host-side C++ tests.
 
-Created for the Meshy Engine project by MESH.
+## Creator
+
+Created for the Meshy Engine project by **MESH**.
