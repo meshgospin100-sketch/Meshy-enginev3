@@ -27,7 +27,12 @@ std::unique_ptr<meshy::Editor> editor;
 std::unique_ptr<meshy::EditorHistory> editorHistory;
 meshy::Camera camera;
 meshy::MeshHandle cubeMesh{};
+meshy::MeshHandle terrainMesh{};
+meshy::MeshData terrainMeshData;
+meshy::TerrainHeightfield terrainField;
+meshy::GameObject* terrainObject = nullptr;
 meshy::GameObject* cubeObject = nullptr;
+bool terrainCreated = false;
 float elapsedSeconds = 0.0f;
 float nextObjectOffset = 2.0f;
 std::chrono::steady_clock::time_point previousFrame{};
@@ -83,6 +88,7 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
             draw.baseColorTexture = renderer.createTexture2D(
                 draw.textureWidth, draw.textureHeight, draw.texturePixels);
     }
+    if (terrainCreated) terrainMesh = renderer.createMesh(terrainMeshData);
     if (!cubeMesh) {
         renderer.shutdown();
         return;
@@ -161,7 +167,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
 
     renderer.beginFrame(0.055f, 0.075f, 0.105f, 1.0f);
     for (const auto& object : engine.application().scene().objects()) {
-        if (!object) continue;
+        if (!object || object.get() == terrainObject) continue;
         const bool selected = editor && editor->selected() == object.get();
         const auto imported = std::find_if(importedDraws.begin(), importedDraws.end(),
             [&object](const ImportedDraw& draw) { return draw.object == object.get(); });
@@ -172,6 +178,11 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
                              object->transform().worldMatrix(), camera.position(),
                              tint, 0.12f, 0.48f);
+    }
+    if (terrainCreated && terrainMesh && terrainObject) {
+        renderer.drawMeshPbr(terrainMesh, camera.viewProjection(),
+            terrainObject->transform().worldMatrix(), camera.position(),
+            {0.28f, 0.48f, 0.24f, 1.0f}, 0.0f, 0.92f);
     }
     for (const ImportedDraw& draw : importedDraws) {
         if (!draw.object || !draw.handle) continue;
@@ -197,7 +208,13 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     playing = false;
     cubeObject = nullptr;
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
+    if (terrainMesh) renderer.destroyMesh(terrainMesh);
     cubeMesh = {};
+    terrainMesh = {};
+    terrainObject = nullptr;
+    terrainCreated = false;
+    terrainMeshData = {};
+    terrainField = {};
     for (ImportedDraw& draw : importedDraws) {
         if (draw.handle) renderer.destroyMesh(draw.handle);
     }
@@ -535,4 +552,43 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
         " nodes and " + std::to_string(createdMeshes) +
         " mesh primitives. Play starts the first supported animation.";
     return env->NewStringUTF(result.c_str());
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeCreateTerrain(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    if (terrainObject) {
+        engine.application().scene().removeObject(terrainObject);
+        terrainObject = nullptr;
+    }
+    if (terrainMesh) renderer.destroyMesh(terrainMesh);
+    if (!terrainField.create(33, 33, 1.0f)) return;
+    terrainMeshData = terrainField.buildMesh();
+    terrainMesh = renderer.createMesh(terrainMeshData);
+    if (!terrainMesh) return;
+    terrainObject = &engine.application().scene().createObject("Terrain");
+    terrainObject->transform().setPosition({-16.0f, 0.0f, -16.0f});
+    terrainCreated = true;
+    editor->select(terrainObject);
+    engine.application().scene().synchronizeEcs();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_meshy_engine_NativeBridge_nativeTerrainBrush(
+    JNIEnv*, jclass, jint brush, jfloat centerX, jfloat centerZ,
+    jfloat radius, jfloat strength, jfloat flattenHeight) {
+    if (!ready || !terrainCreated || !terrainMesh) return JNI_FALSE;
+    meshy::TerrainBrush selectedBrush;
+    switch (brush) {
+        case 0: selectedBrush = meshy::TerrainBrush::Raise; break;
+        case 1: selectedBrush = meshy::TerrainBrush::Lower; break;
+        case 2: selectedBrush = meshy::TerrainBrush::Smooth; break;
+        case 3: selectedBrush = meshy::TerrainBrush::Flatten; break;
+        default: return JNI_FALSE;
+    }
+    if (!terrainField.applyBrush(selectedBrush, centerX, centerZ,
+                                  radius, strength, flattenHeight)) return JNI_FALSE;
+    terrainMeshData = terrainField.buildMesh();
+    return renderer.updateMesh(terrainMesh, terrainMeshData) ? JNI_TRUE : JNI_FALSE;
 }
