@@ -65,7 +65,8 @@ Vec3 sampleAnimationTrack(const AnimationTrack& track, float time) {
     return keys.back().value;
 }
 
-void advancePlayback(AnimationMixer::Playback& playback, float deltaSeconds) {
+template <typename PlaybackType>
+void advancePlayback(PlaybackType& playback, float deltaSeconds) {
     if (!playback.clip || playback.clip->duration <= 0.0f) {
         playback.clip = nullptr;
         playback.time = 0.0f;
@@ -76,7 +77,8 @@ void advancePlayback(AnimationMixer::Playback& playback, float deltaSeconds) {
     else playback.time = std::min(playback.time, playback.clip->duration);
 }
 
-void evaluatePlayback(const AnimationMixer::Playback& playback,
+template <typename PlaybackType>
+void evaluatePlayback(const PlaybackType& playback,
                       const Skeleton& base, Skeleton& pose) {
     pose = base;
     if (!playback.clip) return;
