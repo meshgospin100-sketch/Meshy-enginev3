@@ -18,6 +18,7 @@ add_library(meshy_engine STATIC
     Engine/Scene/GameObject.cpp
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
+    Engine/Runtime/RuntimeSystems.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
     Editor/Editor.cpp
 )
@@ -64,6 +65,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(obj_importer_test PRIVATE meshy_engine)
     add_test(NAME obj_importer_test COMMAND obj_importer_test)
 
+    add_executable(runtime_systems_test Tests/runtime_systems_test.cpp)
+    target_link_libraries(runtime_systems_test PRIVATE meshy_engine)
+    add_test(NAME runtime_systems_test COMMAND runtime_systems_test)
+
     # The tests use assert() as their check primitive. Keep assertions enabled
     # in Release too, so the expressions are evaluated in CI builds.
     set(MESHY_TEST_TARGETS
@@ -75,6 +80,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         scene_serialization_test
         application_physics_test
         obj_importer_test
+        runtime_systems_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
