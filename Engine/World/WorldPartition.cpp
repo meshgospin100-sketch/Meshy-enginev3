@@ -100,7 +100,7 @@ std::uint64_t WorldPartition::actorId(Entity entity) {
 }
 Entity WorldPartition::entityFromActorId(std::uint64_t id) {
     if (id == 0) return {};
-    return {static_cast<std::uint32_t>(id), static_cast<std::uint32_t>(id >> 32U)};
+    --id;\n    return {static_cast<std::uint32_t>(id), static_cast<std::uint32_t>(id >> 32U)};
 }
 
 std::size_t WorldPartition::applyStreamingEvents(
