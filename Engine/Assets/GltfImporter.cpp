@@ -692,7 +692,7 @@ bool parseDocument(const std::string& jsonText,const std::string& basePath,
             }
 
             if(normals.empty()) {
-                std::vector<Vec3> accumulated(vertexCount,{});
+                std::vector<Vec3> accumulated(vertexCount,Vec3{});
                 const auto& indices=primitive.mesh.indices;
                 for(std::size_t i=0;i+2<indices.size();i+=3) {
                     const auto a=indices[i],b=indices[i+1],c=indices[i+2];
