@@ -13,6 +13,7 @@ int main() {
     assert(a!=0 && network.rebuild(a,1.5f,[](float,float){return 0.0f;}));
     const RoadSegment* road=network.road(a);
     assert(road && road->surface.valid() && road->markings.valid());
+    assert(road->surface.vertices.front().normal.y>0.9f);
     assert(road->sidewalks.valid() && road->lanes.size()==3);
     assert(road->lanes[0].forward && !road->lanes[2].forward);
     assert(std::abs(road->sampledCenterline.front().y-0.04f)<0.001f);
@@ -26,6 +27,7 @@ int main() {
     RoadNodeId finish=network.road(b)->endNode;
     assert(network.nodes().at(center).intersection);
     assert(network.nodes().at(center).intersectionSurface.valid());
+    assert(network.nodes().at(center).intersectionSurface.indices.size()>=72);
     const auto& lanesA=network.road(a)->lanes;
     assert(std::abs(lanesA[0].centerline.front().z-lanesA[1].centerline.front().z)>1.0f);
     assert(std::abs(lanesA[1].centerline.front().z-lanesA[2].centerline.front().z)>1.0f);
