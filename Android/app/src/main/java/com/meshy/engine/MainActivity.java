@@ -347,7 +347,7 @@ public final class MainActivity extends Activity {
         if (engineView == null) return;
         engineView.queueEvent(() -> {
             final String details = NativeBridge.nativeSelectedDetails();
-            mainHandler.post(() -> { if (inspectorDetails != null) inspectorDetails.setText(details); });
+            mainHandler.post(() -> selectionCallback.onSelected(NativeBridge.nativeSelectedName()));
         });
     }
 
