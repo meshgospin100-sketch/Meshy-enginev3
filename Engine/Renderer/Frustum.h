@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include "Engine/Renderer/Mesh.h"
 #include "Engine/Math/Math.h"
 
 namespace meshy {
