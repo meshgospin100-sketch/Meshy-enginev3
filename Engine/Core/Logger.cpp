@@ -31,3 +31,5 @@ void Logger::error(const std::string& message) {
     std::cerr << "[Meshy][ERROR] " << message << '\n';
 #endif
 }
+
+} // namespace meshy
