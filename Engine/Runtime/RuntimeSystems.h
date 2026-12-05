@@ -251,6 +251,12 @@ struct ScriptProgram {
     bool valid(std::string* error = nullptr) const;
 };
 
+class ScriptCompiler {
+public:
+    static bool compile(const std::string& source, ScriptProgram& destination,
+                        std::string* error = nullptr);
+};
+
 struct ScriptInstance {
     std::array<float, 16> registers{};
     std::size_t programCounter = 0;
