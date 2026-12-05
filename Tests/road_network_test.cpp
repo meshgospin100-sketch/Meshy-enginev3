@@ -25,6 +25,10 @@ int main() {
     RoadNodeId center=network.road(a)->endNode;
     RoadNodeId finish=network.road(b)->endNode;
     assert(network.nodes().at(center).intersection);
+    assert(network.nodes().at(center).intersectionSurface.valid());
+    const auto& lanesA=network.road(a)->lanes;
+    assert(std::abs(lanesA[0].centerline.front().z-lanesA[1].centerline.front().z)>1.0f);
+    assert(std::abs(lanesA[1].centerline.front().z-lanesA[2].centerline.front().z)>1.0f);
     assert(network.findRoute(start,finish).size()>=3);
     assert(network.setTrafficSignal(center,true));
     network.updateSignals(19.0f);
@@ -43,6 +47,11 @@ int main() {
     const auto bridgeId=network.addRoad(bridgeSpline,bridge);
     assert(bridgeId && network.rebuild(bridgeId));
     assert(network.road(bridgeId)->barriers.valid());
+    RoadSettings tunnel=bridge; tunnel.structure=RoadStructure::Tunnel; tunnel.barriers=false;
+    RoadSpline tunnelSpline; tunnelSpline.controlPoints={{0,0,20},{10,0,20},{20,0,20}};
+    const auto tunnelId=network.addRoad(tunnelSpline,tunnel);
+    assert(tunnelId && network.rebuild(tunnelId));
+    assert(network.road(tunnelId)->tunnelLining.valid());
 
     const std::string saved=network.serialize();
     RoadNetwork restored;
