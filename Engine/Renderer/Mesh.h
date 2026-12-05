@@ -29,6 +29,11 @@ struct MeshHandle {
     explicit operator bool() const { return id != 0; }
 };
 
+struct TextureHandle {
+    std::uint32_t id = 0;
+    explicit operator bool() const { return id != 0; }
+};
+
 MeshData makeCubeMesh(float size = 1.0f);
 
 } // namespace meshy
