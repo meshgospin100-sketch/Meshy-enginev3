@@ -315,6 +315,7 @@ private:
     struct EventEntry {
         ScriptProgram program;
         ScriptInstance instance;
+        bool pending = false;
     };
     struct Entry {
         Entity entity{};
