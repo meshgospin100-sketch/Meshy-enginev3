@@ -840,6 +840,33 @@ Java_com_meshy_engine_NativeBridge_nativeRunScript(
     return env->NewStringUTF("Script compiled and attached to the selected object. Press Stop to pause gameplay.");
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeBindScriptEvent(
+    JNIEnv* env, jclass, jstring javaEventName, jstring javaSource) {
+    if (!ready || !editor || !editor->selected() || !javaEventName || !javaSource)
+        return env->NewStringUTF("Select an object before binding an event");
+    const char* rawName = env->GetStringUTFChars(javaEventName, nullptr);
+    const char* rawSource = env->GetStringUTFChars(javaSource, nullptr);
+    if (!rawName || !rawSource) {
+        if (rawName) env->ReleaseStringUTFChars(javaEventName, rawName);
+        if (rawSource) env->ReleaseStringUTFChars(javaSource, rawSource);
+        return env->NewStringUTF("Could not read event script");
+    }
+    const std::string eventName(rawName);
+    const std::string source(rawSource);
+    env->ReleaseStringUTFChars(javaEventName, rawName);
+    env->ReleaseStringUTFChars(javaSource, rawSource);
+
+    meshy::ScriptProgram compiled;
+    std::string error;
+    if (!meshy::ScriptCompiler::compile(source, compiled, &error))
+        return env->NewStringUTF(error.c_str());
+    if (!gameplayScripts.bindEvent(engine.application().scene(),
+            editor->selected()->entity(), eventName, std::move(compiled), &error))
+        return env->NewStringUTF(error.c_str());
+    return env->NewStringUTF(("Event '" + eventName + "' compiled and bound").c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeSetGizmo(JNIEnv*,jclass,jint op,jint c){
  gizmoDrag.end();gizmoOperation=op==1?meshy::GizmoOperation::Rotate:op==2?meshy::GizmoOperation::Scale:meshy::GizmoOperation::Translate;
