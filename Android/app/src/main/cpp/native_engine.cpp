@@ -30,6 +30,9 @@ std::unique_ptr<meshy::EditorHistory> editorHistory;
 meshy::Camera camera;
 meshy::MeshHandle cubeMesh{};
 meshy::MeshHandle terrainMesh{};
+meshy::MeshHandle editorGridMesh{};
+meshy::MeshHandle editorXAxisMesh{};
+meshy::MeshHandle editorZAxisMesh{};
 meshy::MeshData terrainMeshData;
 meshy::TerrainHeightfield terrainField;
 meshy::GameObject* terrainObject = nullptr;
@@ -69,6 +72,65 @@ meshy::ScriptVm scriptVm;
 meshy::ScriptProgram activeScriptProgram;
 meshy::ScriptInstance activeScriptInstance;
 bool scriptActive = false;
+
+meshy::MeshData makeEditorGrid(float extent, float spacing, float thickness) {
+    meshy::MeshData mesh;
+    const float y = -0.765f;
+    auto addQuad = [&mesh, y](float x0, float z0, float x1, float z1, bool reverse) {
+        const std::uint16_t base = static_cast<std::uint16_t>(mesh.vertices.size());
+        mesh.vertices.push_back({{x0, y, z0}, {0, 1, 0}, {0, 0}});
+        mesh.vertices.push_back({{x1, y, z0}, {0, 1, 0}, {1, 0}});
+        mesh.vertices.push_back({{x1, y, z1}, {0, 1, 0}, {1, 1}});
+        mesh.vertices.push_back({{x0, y, z1}, {0, 1, 0}, {0, 1}});
+        if (reverse) {
+            mesh.indices.insert(mesh.indices.end(), {
+                static_cast<std::uint16_t>(base), static_cast<std::uint16_t>(base + 2),
+                static_cast<std::uint16_t>(base + 1), static_cast<std::uint16_t>(base),
+                static_cast<std::uint16_t>(base + 3), static_cast<std::uint16_t>(base + 2)});
+        } else {
+            mesh.indices.insert(mesh.indices.end(), {
+                static_cast<std::uint16_t>(base), static_cast<std::uint16_t>(base + 1),
+                static_cast<std::uint16_t>(base + 2), static_cast<std::uint16_t>(base),
+                static_cast<std::uint16_t>(base + 2), static_cast<std::uint16_t>(base + 3)});
+        }
+    };
+    const int count = static_cast<int>(std::floor(extent / spacing));
+    for (int i = -count; i <= count; ++i) {
+        const float p = static_cast<float>(i) * spacing;
+        addQuad(-extent, p - thickness * 0.5f,
+                extent, p + thickness * 0.5f, true);
+        addQuad(p - thickness * 0.5f, -extent,
+                p + thickness * 0.5f, extent, false);
+    }
+    return mesh;
+}
+
+meshy::MeshData makeEditorAxisX(float extent, float thickness) {
+    meshy::MeshData mesh;
+    const float y = -0.758f;
+    mesh.vertices = {
+        {{-extent,y,-thickness},{0,1,0},{0,0}},
+        {{ extent,y,-thickness},{0,1,0},{1,0}},
+        {{ extent,y, thickness},{0,1,0},{1,1}},
+        {{-extent,y, thickness},{0,1,0},{0,1}}
+    };
+    mesh.indices = {0,2,1,0,3,2};
+    return mesh;
+}
+
+meshy::MeshData makeEditorAxisZ(float extent, float thickness) {
+    meshy::MeshData mesh;
+    const float y = -0.757f;
+    mesh.vertices = {
+        {{-thickness,y,-extent},{0,1,0},{0,0}},
+        {{-thickness,y, extent},{0,1,0},{1,0}},
+        {{ thickness,y, extent},{0,1,0},{1,1}},
+        {{ thickness,y,-extent},{0,1,0},{0,1}}
+    };
+    mesh.indices = {0,1,2,0,2,3};
+    return mesh;
+}
+
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -88,6 +150,9 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     audioOutput.initialize();
 
     cubeMesh = renderer.createMesh(meshy::makeCubeMesh(1.5f));
+    editorGridMesh = renderer.createMesh(makeEditorGrid(24.0f, 1.0f, 0.012f));
+    editorXAxisMesh = renderer.createMesh(makeEditorAxisX(24.0f, 0.018f));
+    editorZAxisMesh = renderer.createMesh(makeEditorAxisZ(24.0f, 0.018f));
     for (ImportedDraw& draw : importedDraws) {
         draw.handle = renderer.createMesh(draw.cpuMesh);
         if (draw.textureWidth && draw.textureHeight && !draw.texturePixels.empty())
@@ -100,7 +165,7 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
         return;
     }
 
-    camera.setPosition({3.0f, 2.2f, 4.0f});
+    camera.setPosition({4.2f, 3.2f, 5.4f});
     camera.lookAt({0.0f, 0.0f, 0.0f});
     camera.setPerspective(55.0f, 1.0f, 0.1f, 100.0f);
 
@@ -182,6 +247,12 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     }
 
     renderer.beginFrame(0.105f, 0.135f, 0.180f, 1.0f);
+    if (editorGridMesh) renderer.drawMeshPbr(editorGridMesh, camera.viewProjection(),
+        meshy::Mat4::identity(), camera.position(), {0.31f, 0.36f, 0.43f, 1.0f}, 0.0f, 0.95f);
+    if (editorXAxisMesh) renderer.drawMeshPbr(editorXAxisMesh, camera.viewProjection(),
+        meshy::Mat4::identity(), camera.position(), {0.82f, 0.19f, 0.16f, 1.0f}, 0.0f, 0.8f);
+    if (editorZAxisMesh) renderer.drawMeshPbr(editorZAxisMesh, camera.viewProjection(),
+        meshy::Mat4::identity(), camera.position(), {0.16f, 0.42f, 0.88f, 1.0f}, 0.0f, 0.8f);
     for (const auto& object : engine.application().scene().objects()) {
         if (!object || object.get() == terrainObject) continue;
         const bool selected = editor && editor->selected() == object.get();
@@ -227,8 +298,14 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     cubeObject = nullptr;
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
     if (terrainMesh) renderer.destroyMesh(terrainMesh);
+    if (editorGridMesh) renderer.destroyMesh(editorGridMesh);
+    if (editorXAxisMesh) renderer.destroyMesh(editorXAxisMesh);
+    if (editorZAxisMesh) renderer.destroyMesh(editorZAxisMesh);
     cubeMesh = {};
     terrainMesh = {};
+    editorGridMesh = {};
+    editorXAxisMesh = {};
+    editorZAxisMesh = {};
     terrainObject = nullptr;
     terrainCreated = false;
     terrainMeshData = {};
