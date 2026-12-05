@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -315,6 +316,39 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
                              draw.object->transform().worldMatrix(), camera.position(),
                              tint, draw.metallic, draw.roughness,
                              draw.baseColorTexture, draw.emissive);
+    }
+
+    if (editor && editor->selected() && !playing) {
+        const meshy::Vec3 pivot=editor->selected()->transform().worldPosition();
+        const meshy::Color colors[3]={{0.96f,0.18f,0.16f,1},{0.22f,0.92f,0.28f,1},{0.20f,0.48f,1.0f,1}};
+        const meshy::Vec3 axes[3]={{1,0,0},{0,1,0},{0,0,1}};
+        if (gizmoOperation==meshy::GizmoOperation::Rotate) {
+            for(int axis=0;axis<3;++axis) for(int i=0;i<24;++i) {
+                const float a=static_cast<float>(i)*2.0f*meshy::kPi/24.0f;
+                const float b=static_cast<float>(i+1)*2.0f*meshy::kPi/24.0f;
+                auto point=[&](float angle) {
+                    if(axis==0)return pivot+meshy::Vec3{0,std::cos(angle)*1.25f,std::sin(angle)*1.25f};
+                    if(axis==1)return pivot+meshy::Vec3{std::cos(angle)*1.25f,0,std::sin(angle)*1.25f};
+                    return pivot+meshy::Vec3{std::cos(angle)*1.25f,std::sin(angle)*1.25f,0};
+                };
+                const meshy::Vec3 center=(point(a)+point(b))*0.5f;
+                const meshy::Mat4 segment=meshy::compose(center,{0,0,0},{0.035f,0.035f,0.035f});
+                renderer.drawMeshPbr(cubeMesh,camera.viewProjection(),segment,camera.position(),colors[axis],0.0f,0.55f);
+            }
+        } else {
+            for(int axis=0;axis<3;++axis) {
+                const meshy::Vec3 rotation=axis==0?meshy::Vec3{0,90,0}:axis==1?meshy::Vec3{90,0,0}:meshy::Vec3{};
+                const meshy::Mat4 bar=meshy::compose(pivot+axes[axis]*0.72f,rotation,{0.045f,0.045f,0.96f});
+                renderer.drawMeshPbr(cubeMesh,camera.viewProjection(),bar,camera.position(),colors[axis],0.0f,0.55f);
+                const meshy::Mat4 tip=meshy::compose(pivot+axes[axis]*1.48f,{}, {0.13f,0.13f,0.13f});
+                renderer.drawMeshPbr(cubeMesh,camera.viewProjection(),tip,camera.position(),colors[axis],0.0f,0.45f);
+            }
+            for(int plane=0;plane<3;++plane) {
+                meshy::Vec3 offset=plane==0?meshy::Vec3{0.48f,0.48f,0}:plane==1?meshy::Vec3{0.48f,0,0.48f}:meshy::Vec3{0,0.48f,0.48f};
+                const meshy::Mat4 handle=meshy::compose(pivot+offset,{}, {0.17f,0.17f,0.17f});
+                renderer.drawMeshPbr(cubeMesh,camera.viewProjection(),handle,camera.position(),{0.95f,0.78f,0.18f,1},0.0f,0.55f);
+            }
+        }
     }
 }
 
