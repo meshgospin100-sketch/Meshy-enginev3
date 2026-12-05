@@ -784,6 +784,113 @@ bool ScriptVm::execute(const ScriptProgram& program, ScriptInstance& instance,
     return true;
 }
 
+bool AudioClip::loadWavFile(const std::string& path, AudioClip& destination,
+                             std::string* error) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return setError(error, "Could not open WAV file");
+    std::vector<std::uint8_t> bytes(
+        (std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (input.bad() || bytes.size() < 44 ||
+        std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
+        std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
+        return setError(error, "Invalid or truncated RIFF/WAVE file");
+
+    const auto u16 = [](const std::uint8_t* p) {
+        return static_cast<std::uint16_t>(p[0] |
+            (static_cast<std::uint16_t>(p[1]) << 8U));
+    };
+    const auto u32 = [](const std::uint8_t* p) {
+        return static_cast<std::uint32_t>(p[0]) |
+            (static_cast<std::uint32_t>(p[1]) << 8U) |
+            (static_cast<std::uint32_t>(p[2]) << 16U) |
+            (static_cast<std::uint32_t>(p[3]) << 24U);
+    };
+
+    bool haveFormat = false;
+    bool haveData = false;
+    std::uint16_t format = 0, channels = 0, bits = 0, blockAlign = 0;
+    std::uint32_t sampleRate = 0;
+    std::size_t dataOffset = 0, dataLength = 0;
+    std::size_t cursor = 12;
+    while (cursor + 8 <= bytes.size()) {
+        const std::uint8_t* chunk = bytes.data() + cursor;
+        const std::uint32_t length = u32(chunk + 4);
+        cursor += 8;
+        if (length > bytes.size() - cursor)
+            return setError(error, "WAV chunk exceeds file bounds");
+        if (std::memcmp(chunk, "fmt ", 4) == 0) {
+            if (length < 16) return setError(error, "WAV format chunk is too short");
+            format = u16(bytes.data() + cursor);
+            channels = u16(bytes.data() + cursor + 2);
+            sampleRate = u32(bytes.data() + cursor + 4);
+            blockAlign = u16(bytes.data() + cursor + 12);
+            bits = u16(bytes.data() + cursor + 14);
+            haveFormat = true;
+        } else if (std::memcmp(chunk, "data", 4) == 0 && !haveData) {
+            dataOffset = cursor;
+            dataLength = length;
+            haveData = true;
+        }
+        const std::size_t padded = static_cast<std::size_t>(length) + (length & 1U);
+        if (padded > bytes.size() - cursor) {
+            if (cursor + length == bytes.size()) cursor += length;
+            else return setError(error, "WAV chunk padding exceeds file bounds");
+        } else {
+            cursor += padded;
+        }
+    }
+
+    if (!haveFormat || !haveData || (format != 1 && format != 3) ||
+        (channels != 1 && channels != 2) ||
+        sampleRate < 8000 || sampleRate > 192000 ||
+        (format == 1 && bits != 8 && bits != 16 && bits != 24 && bits != 32) ||
+        (format == 3 && bits != 32) ||
+        blockAlign != channels * (bits / 8) ||
+        blockAlign == 0 || dataLength == 0 || dataLength % blockAlign != 0)
+        return setError(error, "Unsupported WAV encoding or inconsistent PCM format");
+
+    const std::size_t sampleCount = dataLength / (bits / 8);
+    if (sampleCount == 0 || sampleCount > 25000000U)
+        return setError(error, "WAV sample count exceeds the supported limit");
+    std::vector<float> decoded;
+    decoded.reserve(sampleCount);
+    const std::uint8_t* source = bytes.data() + dataOffset;
+    const std::size_t bytesPerSample = bits / 8;
+    for (std::size_t i = 0; i < sampleCount; ++i) {
+        const std::uint8_t* sample = source + i * bytesPerSample;
+        float value = 0.0f;
+        if (format == 3) {
+            std::memcpy(&value, sample, sizeof(float));
+        } else if (bits == 8) {
+            value = (static_cast<float>(sample[0]) - 128.0f) / 128.0f;
+        } else if (bits == 16) {
+            const std::int16_t raw = static_cast<std::int16_t>(u16(sample));
+            value = static_cast<float>(raw) / 32768.0f;
+        } else if (bits == 24) {
+            std::int32_t raw = static_cast<std::int32_t>(sample[0]) |
+                (static_cast<std::int32_t>(sample[1]) << 8U) |
+                (static_cast<std::int32_t>(sample[2]) << 16U);
+            if (raw & 0x00800000) raw |= static_cast<std::int32_t>(0xff000000U);
+            value = static_cast<float>(raw) / 8388608.0f;
+        } else {
+            const std::int32_t raw = static_cast<std::int32_t>(u32(sample));
+            value = static_cast<float>(static_cast<double>(raw) / 2147483648.0);
+        }
+        if (!std::isfinite(value))
+            return setError(error, "WAV contains a non-finite audio sample");
+        decoded.push_back(std::clamp(value, -1.0f, 1.0f));
+    }
+
+    AudioClip result;
+    result.sampleRate = sampleRate;
+    result.channels = channels;
+    result.samples = std::move(decoded);
+    if (!result.valid()) return setError(error, "Decoded WAV clip is invalid");
+    destination = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
 bool AudioClip::valid() const {
     return sampleRate>0 && (channels==1 || channels==2) &&
            !samples.empty() && samples.size()%channels==0;
