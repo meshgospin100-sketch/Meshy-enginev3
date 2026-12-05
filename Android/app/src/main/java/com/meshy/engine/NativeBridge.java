@@ -21,7 +21,7 @@ public final class NativeBridge {
     public static native void nativeSelectNext();
     public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);
     public static native void nativeSetGizmo(int operation, int constraint);
-    public static native void nativeBeginGizmoDrag(float x, float y, int width, int height);
+    public static native boolean nativeBeginGizmoDrag(float x, float y, int width, int height);
     public static native void nativeUpdateGizmoDrag(float x, float y, int width, int height);
     public static native void nativeEndGizmoDrag();
     public static native int nativeSceneObjectCount();
