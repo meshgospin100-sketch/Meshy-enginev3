@@ -141,6 +141,23 @@ int main() {
     assert(scripts.detach(scene,object.entity()));
     assert(scriptDestroyed==1);
 
+    // Bounded bytecode VM can run a gameplay transform script.
+    GameObject& vmObject=scene.createObject("VM object");
+    ScriptProgram program;
+    program.name="Translate object";
+    program.instructions={
+        {ScriptOpcode::LoadImmediate,0,0,0,1.5f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,0.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    ScriptInstance instance;
+    ScriptVm vm;
+    assert(vm.execute(program,instance,vmObject,1.0f/60.0f));
+    assert(instance.finished);
+    assert(std::abs(vmObject.transform().position().x-1.5f)<0.001f);
+
     // Deterministic PCM mixing (mono to stereo).
     auto audio=std::make_shared<AudioClip>();
     audio->sampleRate=48000; audio->channels=1; audio->samples={0.5f,0.25f};
