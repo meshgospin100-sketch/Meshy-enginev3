@@ -48,6 +48,10 @@ struct ImportedDraw {
     std::int32_t skinIndex = -1;
     meshy::MeshData baseMesh;
     meshy::TextureHandle baseColorTexture{};
+    std::vector<std::uint8_t> encodedTexture;
+    std::vector<std::uint8_t> texturePixels;
+    std::uint32_t textureWidth = 0;
+    std::uint32_t textureHeight = 0;
 };
 std::vector<ImportedDraw> importedDraws;
 meshy::GltfAsset importedAsset;
@@ -364,6 +368,50 @@ Java_com_meshy_engine_NativeBridge_nativeTouch(
 }
 
 
+
+bool decodeAndroidImage(JNIEnv* env, const std::vector<std::uint8_t>& encoded,
+                        std::uint32_t& width, std::uint32_t& height,
+                        std::vector<std::uint8_t>& rgba) {
+    if (encoded.empty()) return false;
+    jclass activityClass = env->FindClass("com/meshy/engine/MainActivity");
+    if (!activityClass) { env->ExceptionClear(); return false; }
+    jmethodID decoder = env->GetStaticMethodID(activityClass,
+        "decodeImageToArgb", "([B)[I");
+    if (!decoder) { env->ExceptionClear(); env->DeleteLocalRef(activityClass); return false; }
+    jbyteArray input = env->NewByteArray(static_cast<jsize>(encoded.size()));
+    if (!input) { env->DeleteLocalRef(activityClass); return false; }
+    env->SetByteArrayRegion(input, 0, static_cast<jsize>(encoded.size()),
+        reinterpret_cast<const jbyte*>(encoded.data()));
+    jintArray decoded = static_cast<jintArray>(
+        env->CallStaticObjectMethod(activityClass, decoder, input));
+    env->DeleteLocalRef(input);
+    env->DeleteLocalRef(activityClass);
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+    if (!decoded) return false;
+    const jsize count = env->GetArrayLength(decoded);
+    if (count < 3) { env->DeleteLocalRef(decoded); return false; }
+    std::vector<jint> pixels(static_cast<std::size_t>(count));
+    env->GetIntArrayRegion(decoded, 0, count, pixels.data());
+    env->DeleteLocalRef(decoded);
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+    const std::uint32_t w = static_cast<std::uint32_t>(pixels[0]);
+    const std::uint32_t h = static_cast<std::uint32_t>(pixels[1]);
+    if (w == 0 || h == 0 || static_cast<std::uint64_t>(w) * h !=
+            static_cast<std::uint64_t>(count - 2)) return false;
+    std::vector<std::uint8_t> result(static_cast<std::size_t>(w) * h * 4U);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(w) * h; ++i) {
+        const std::uint32_t argb = static_cast<std::uint32_t>(pixels[i + 2]);
+        result[i * 4] = static_cast<std::uint8_t>((argb >> 16U) & 0xffU);
+        result[i * 4 + 1] = static_cast<std::uint8_t>((argb >> 8U) & 0xffU);
+        result[i * 4 + 2] = static_cast<std::uint8_t>(argb & 0xffU);
+        result[i * 4 + 3] = static_cast<std::uint8_t>((argb >> 24U) & 0xffU);
+    }
+    width = w;
+    height = h;
+    rgba = std::move(result);
+    return true;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_meshy_engine_NativeBridge_nativeImportGlb(
     JNIEnv* env, jclass, jstring javaPath) {
@@ -422,6 +470,9 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
             }
             draw.handle = renderer.createMesh(draw.cpuMesh);
             if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            if (draw.textureWidth && draw.textureHeight && !draw.texturePixels.empty())
+                draw.baseColorTexture = renderer.createTexture2D(
+                    draw.textureWidth, draw.textureHeight, draw.texturePixels);
             importedDraws.push_back(std::move(draw));
             ++createdMeshes;
         }
@@ -516,6 +567,10 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
                     const auto& image = importedAsset.images[static_cast<std::size_t>(imageIndex)];
                     // Encoded image bytes are decoded by Android's BitmapFactory helper below.
                     draw.encodedTexture = image.encodedBytes;
+                    if (!decodeAndroidImage(env, draw.encodedTexture,
+                            draw.textureWidth, draw.textureHeight, draw.texturePixels)) {
+                        draw.encodedTexture.clear();
+                    }
                 }
             } else {
                 draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
