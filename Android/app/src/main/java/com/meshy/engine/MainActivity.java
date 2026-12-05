@@ -455,6 +455,8 @@ public final class MainActivity extends Activity {
         private float downX, downY, lastX, lastY, lastSpan;
         private boolean moved;
         private boolean multiTouch;
+        private volatile boolean gizmoStartPending;
+        private volatile boolean gizmoDragArmed;
 
         EngineView(Context context, SelectionCallback selectionCallback) {
             super(context);
@@ -483,7 +485,15 @@ public final class MainActivity extends Activity {
                 multiTouch = false;
                 final float sx=event.getX(), sy=event.getY();
                 final int vw=getWidth(), vh=getHeight();
-                queueEvent(() -> NativeBridge.nativeBeginGizmoDrag(sx,sy,vw,vh));
+                gizmoStartPending = true;
+                gizmoDragArmed = false;
+                queueEvent(() -> {
+                    final boolean armed = NativeBridge.nativeBeginGizmoDrag(sx,sy,vw,vh);
+                    post(() -> {
+                        gizmoDragArmed = armed;
+                        gizmoStartPending = false;
+                    });
+                });
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -517,12 +527,17 @@ public final class MainActivity extends Activity {
                     float dx = x - lastX;
                     float dy = y - lastY;
                     if (Math.abs(x-downX) + Math.abs(y-downY) > touchSlop) moved = true;
-                    if (!multiTouch && moved) {
-                        queueEvent(() -> NativeBridge.nativeUpdateGizmoDrag(x,y,getWidth(),getHeight()));
-                        float orbitX = dx / Math.max(1.0f, getWidth());
-                        float orbitY = dy / Math.max(1.0f, getHeight());
-                        queueEvent(() -> NativeBridge.nativeCameraGesture(
-                                orbitX, orbitY, 0, 0, 0));
+                    if (!multiTouch && moved && !gizmoStartPending) {
+                        if (gizmoDragArmed) {
+                            final int vw = getWidth();
+                            final int vh = getHeight();
+                            queueEvent(() -> NativeBridge.nativeUpdateGizmoDrag(x,y,vw,vh));
+                        } else {
+                            float orbitX = dx / Math.max(1.0f, getWidth());
+                            float orbitY = dy / Math.max(1.0f, getHeight());
+                            queueEvent(() -> NativeBridge.nativeCameraGesture(
+                                    orbitX, orbitY, 0, 0, 0));
+                        }
                     }
                     lastX = x;
                     lastY = y;
@@ -530,6 +545,8 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
+                gizmoStartPending = false;
+                gizmoDragArmed = false;
                 queueEvent(() -> {
                     NativeBridge.nativeEndGizmoDrag();
                     final String name = NativeBridge.nativeSelectedName();
@@ -549,6 +566,8 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
+                gizmoStartPending = false;
+                gizmoDragArmed = false;
                 queueEvent(NativeBridge::nativeEndGizmoDrag);
                 moved = false;
                 multiTouch = false;
