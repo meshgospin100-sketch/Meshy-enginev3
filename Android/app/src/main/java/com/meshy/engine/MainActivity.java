@@ -228,8 +228,10 @@ public final class MainActivity extends Activity {
         source.setPadding(padding, padding, padding, padding);
         new AlertDialog.Builder(this)
                 .setTitle("Meshy Script")
-                .setMessage("Commands: translate x y z, set_position x y z, " +
-                        "set_rotation x y z, set_scale x y z, wait seconds, halt")
+                .setMessage("Transforms: translate/set_position/set_rotation/set_scale x y z. " +
+                        "Registers: set r0 value, move r0 r1, add r0 r1 r2, mul r0 r1 r2, sin r0 r1. " +
+                        "Flow: if_less r0 r1 label, jump label, label:, wait seconds, halt. " +
+                        "Use *_regs commands to transform from registers.")
                 .setView(source)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Compile & Run", (dialog, which) -> {
