@@ -347,7 +347,7 @@ public final class MainActivity extends Activity {
         if (engineView == null) return;
         engineView.queueEvent(() -> {
             final String details = NativeBridge.nativeSelectedDetails();
-            mainHandler.post(() -> selectionCallback.onSelected(NativeBridge.nativeSelectedName()));
+            mainHandler.post(() -> { if (inspectorDetails != null) inspectorDetails.setText(details); });
         });
     }
 
@@ -532,8 +532,8 @@ public final class MainActivity extends Activity {
             if (action == MotionEvent.ACTION_UP) {
                 queueEvent(() -> {
                     NativeBridge.nativeEndGizmoDrag();
-                    final String details = NativeBridge.nativeSelectedDetails();
-                    post(() -> { if (inspectorDetails != null) inspectorDetails.setText(details); });
+                    final String name = NativeBridge.nativeSelectedName();
+                    post(() -> selectionCallback.onSelected(name));
                 });
                 if (!moved && !multiTouch) {
                     final float x = event.getX();
