@@ -80,6 +80,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
 
+    add_executable(world_partition_scene_test Tests/world_partition_scene_test.cpp)
+    target_link_libraries(world_partition_scene_test PRIVATE meshy_engine)
+    add_test(NAME world_partition_scene_test COMMAND world_partition_scene_test)
+
     set(MESHY_TEST_TARGETS
         scene_test
         transform_test
@@ -92,6 +96,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         runtime_systems_test
         gltf_importer_test
         world_partition_test
+        world_partition_scene_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
