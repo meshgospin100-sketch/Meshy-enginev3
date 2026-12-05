@@ -39,6 +39,78 @@ Vec3 transformDirection(const Mat4& m, Vec3 v) {
     };
 }
 
+
+namespace {
+Vec3 sampleAnimationTrack(const AnimationTrack& track, float time) {
+    const auto& keys = track.keys;
+    if (keys.empty()) return {};
+    if (time <= keys.front().time) return keys.front().value;
+    if (time >= keys.back().time) return keys.back().value;
+    for (std::size_t i = 0; i + 1 < keys.size(); ++i) {
+        if (time < keys[i].time || time > keys[i + 1].time) continue;
+        if (track.step || keys[i + 1].time <= keys[i].time) return keys[i].value;
+        const float t = saturate((time - keys[i].time) /
+                                 (keys[i + 1].time - keys[i].time));
+        if (track.path != AnimationPath::Rotation)
+            return mix(keys[i].value, keys[i + 1].value, t);
+        Vec3 delta = keys[i + 1].value - keys[i].value;
+        const auto shortest = [](float angle) {
+            while (angle > 180.0f) angle -= 360.0f;
+            while (angle < -180.0f) angle += 360.0f;
+            return angle;
+        };
+        delta = {shortest(delta.x), shortest(delta.y), shortest(delta.z)};
+        return keys[i].value + delta * t;
+    }
+    return keys.back().value;
+}
+
+void advancePlayback(AnimationMixer::Playback& playback, float deltaSeconds) {
+    if (!playback.clip || playback.clip->duration <= 0.0f) {
+        playback.clip = nullptr;
+        playback.time = 0.0f;
+        return;
+    }
+    playback.time += deltaSeconds;
+    if (playback.loop) playback.time = std::fmod(playback.time, playback.clip->duration);
+    else playback.time = std::min(playback.time, playback.clip->duration);
+}
+
+void evaluatePlayback(const AnimationMixer::Playback& playback,
+                      const Skeleton& base, Skeleton& pose) {
+    pose = base;
+    if (!playback.clip) return;
+    for (const AnimationTrack& track : playback.clip->tracks) {
+        if (track.bone >= pose.bones.size() || track.keys.empty()) continue;
+        const Vec3 value = sampleAnimationTrack(track, playback.time);
+        Bone& bone = pose.bones[track.bone];
+        if (track.path == AnimationPath::Translation) bone.translation = value;
+        else if (track.path == AnimationPath::Rotation) bone.rotation = value;
+        else bone.scale = value;
+    }
+}
+
+void blendPoses(const Skeleton& from, const Skeleton& to, float weight,
+                Skeleton& output) {
+    output = from;
+    const float t = saturate(weight);
+    for (std::size_t i = 0; i < output.bones.size() && i < to.bones.size(); ++i) {
+        Bone& result = output.bones[i];
+        const Bone& target = to.bones[i];
+        result.translation = mix(result.translation, target.translation, t);
+        result.scale = mix(result.scale, target.scale, t);
+        Vec3 delta = target.rotation - result.rotation;
+        const auto shortest = [](float angle) {
+            while (angle > 180.0f) angle -= 360.0f;
+            while (angle < -180.0f) angle += 360.0f;
+            return angle;
+        };
+        delta = {shortest(delta.x), shortest(delta.y), shortest(delta.z)};
+        result.rotation += delta * t;
+    }
+}
+} // namespace
+
 } // namespace
 
 bool GlbDocument::parse(const std::vector<std::uint8_t>& bytes, GlbDocument& out,
@@ -266,6 +338,57 @@ bool applySkinning(std::vector<MeshVertex>& vertices,
     vertices = std::move(result);
     if (error) error->clear();
     return true;
+}
+
+
+void AnimationMixer::setBasePose(const Skeleton& skeleton) {
+    basePose_ = skeleton;
+    hasBasePose_ = true;
+}
+
+void AnimationMixer::play(const AnimationClip* clip, bool loop) {
+    current_ = {clip, 0.0f, loop};
+    next_ = {};
+    fadeElapsed_ = fadeDuration_ = 0.0f;
+}
+
+void AnimationMixer::crossFade(const AnimationClip* clip, float durationSeconds, bool loop) {
+    if (!clip || !std::isfinite(durationSeconds) || durationSeconds <= 0.0f ||
+        !current_.clip) {
+        play(clip, loop);
+        return;
+    }
+    next_ = {clip, 0.0f, loop};
+    fadeElapsed_ = 0.0f;
+    fadeDuration_ = durationSeconds;
+}
+
+void AnimationMixer::stop() {
+    current_ = {};
+    next_ = {};
+    fadeElapsed_ = fadeDuration_ = 0.0f;
+}
+
+void AnimationMixer::update(float deltaSeconds, Skeleton& output) {
+    if (!hasBasePose_ || !std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+        return;
+    advancePlayback(current_, deltaSeconds);
+    advancePlayback(next_, deltaSeconds);
+    Skeleton currentPose;
+    evaluatePlayback(current_, basePose_, currentPose);
+    if (next_.clip) {
+        Skeleton nextPose;
+        evaluatePlayback(next_, basePose_, nextPose);
+        fadeElapsed_ = std::min(fadeDuration_, fadeElapsed_ + deltaSeconds);
+        blendPoses(currentPose, nextPose, blendWeight(), output);
+        if (fadeElapsed_ >= fadeDuration_) {
+            current_ = next_;
+            next_ = {};
+            fadeElapsed_ = fadeDuration_ = 0.0f;
+        }
+    } else {
+        output = std::move(currentPose);
+    }
 }
 
 void AnimationPlayer::play(const AnimationClip* clip, bool loop) {
