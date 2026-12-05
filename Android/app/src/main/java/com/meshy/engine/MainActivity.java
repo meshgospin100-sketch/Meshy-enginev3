@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
         addButton(actions, "Import GLB", this::chooseGlbFile);
         addButton(actions, "Import WAV", this::chooseWavFile);
         addButton(actions, "Script", this::showScriptEditor);
+        addButton(actions, "Bind Event", this::showScriptEventEditor);
         addButton(actions, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
         addButton(actions, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
         addButton(actions, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
@@ -242,6 +243,47 @@ public final class MainActivity extends Activity {
                                 if (playButton != null) playButton.setText("Stop");
                             }
                         });
+                    });
+                })
+                .show();
+    }
+
+
+    private void showScriptEventEditor() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(12);
+        form.setPadding(padding, padding, padding, padding);
+
+        EditText eventName = new EditText(this);
+        eventName.setSingleLine(true);
+        eventName.setHint("Event name, e.g. interact");
+        form.addView(eventName);
+
+        EditText source = new EditText(this);
+        source.setGravity(Gravity.TOP | Gravity.LEFT);
+        source.setMinLines(5);
+        source.setMaxLines(9);
+        source.setTextSize(13);
+        source.setInputType(InputType.TYPE_CLASS_TEXT |
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE |
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        source.setText("translate 0 1 0\\nhalt");
+        form.addView(source);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Bind Gameplay Event")
+                .setMessage("Attach a script to the selected object. Dispatch this event from gameplay code.")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Compile & Bind", (dialog, which) -> {
+                    final String name = eventName.getText().toString().trim();
+                    final String script = source.getText().toString();
+                    if (engineView == null) return;
+                    engineView.queueEvent(() -> {
+                        final String result = NativeBridge.nativeBindScriptEvent(name, script);
+                        mainHandler.post(() ->
+                                Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show());
                     });
                 })
                 .show();
