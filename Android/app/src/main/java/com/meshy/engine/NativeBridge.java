@@ -39,4 +39,5 @@ public final class NativeBridge {
     public static native void nativeSetPlaying(boolean playing);
     public static native String nativeRunScript(String source);
     public static native String nativeBindScriptEvent(String eventName, String source);
+    public static native String nativeDispatchScriptEvent(String eventName);
 }
