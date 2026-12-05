@@ -19,7 +19,7 @@ public final class NativeBridge {
     public static native String nativePlayWav(String absolutePath);
     public static native void nativeStopAudio();
     public static native void nativeSelectNext();
-    public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);
+    public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);\n    public static native void nativeSetGizmo(int operation, int constraint);\n    public static native void nativeBeginGizmoDrag(float x, float y, int width, int height);\n    public static native void nativeUpdateGizmoDrag(float x, float y, int width, int height);\n    public static native void nativeEndGizmoDrag();\n    public static native int nativeSceneObjectCount();\n    public static native String nativeSceneObjectName(int index);\n    public static native int nativeSceneObjectParentIndex(int index);\n    public static native void nativeSelectObject(int index);\n    public static native String nativeSelectedDetails();
     public static native void nativeCameraGesture(float orbitX, float orbitY, float panX, float panY, float zoomDelta);
     public static native String nativeSelectedName();
     public static native void nativeMoveSelected(float x, float y, float z);
