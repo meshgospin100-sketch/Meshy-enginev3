@@ -1,7 +1,11 @@
 #include <jni.h>
 #include <chrono>
+#include <memory>
+#include <string>
 
 #include "Engine/Core/Engine.h"
+#include "Editor/Editor.h"
+#include "Engine/Runtime/RuntimeSystems.h"
 #include "Engine/Platform/Android/AndroidAudioOutput.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Mesh.h"
@@ -13,12 +17,16 @@ meshy::Engine engine;
 meshy::AudioEngine audioEngine;
 meshy::AndroidAudioOutput audioOutput(audioEngine);
 meshy::Renderer renderer;
+std::unique_ptr<meshy::Editor> editor;
+std::unique_ptr<meshy::EditorHistory> editorHistory;
 meshy::Camera camera;
 meshy::MeshHandle cubeMesh{};
 meshy::GameObject* cubeObject = nullptr;
 float elapsedSeconds = 0.0f;
+float nextObjectOffset = 2.0f;
 std::chrono::steady_clock::time_point previousFrame{};
 bool ready = false;
+bool playing = false;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -48,6 +56,9 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     }
     cubeObject->transform().setPosition({0.0f, 0.0f, 0.0f});
     cubeObject->transform().setScale({1.0f, 1.0f, 1.0f});
+    if (!editor) editor = std::make_unique<meshy::Editor>(engine.application().scene());
+    if (!editorHistory) editorHistory = std::make_unique<meshy::EditorHistory>(engine.application().scene());
+    if (!editor->selected()) editor->select(cubeObject);
     elapsedSeconds = 0.0f;
     previousFrame = std::chrono::steady_clock::now();
     ready = true;
@@ -69,30 +80,117 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     float frameDelta = std::chrono::duration<float>(now - previousFrame).count();
     previousFrame = now;
     if (frameDelta <= 0.0f || frameDelta > 0.25f) frameDelta = 1.0f / 60.0f;
-    engine.update(frameDelta);
-    elapsedSeconds += frameDelta;
-
-    cubeObject->transform().setRotation({
-        18.0f,
-        elapsedSeconds * 32.0f,
-        elapsedSeconds * 11.0f
-    });
+    if (playing) {
+        engine.update(frameDelta);
+        elapsedSeconds += frameDelta;
+        cubeObject->transform().setRotation({
+            18.0f, elapsedSeconds * 32.0f, elapsedSeconds * 11.0f
+        });
+    }
 
     renderer.beginFrame(0.055f, 0.075f, 0.105f, 1.0f);
-    renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
-                         cubeObject->transform().worldMatrix(),
-                         camera.position(),
-                         {0.95f, 0.56f, 0.16f, 1.0f},
-                         0.18f, 0.34f);
+    for (const auto& object : engine.application().scene().objects()) {
+        if (!object) continue;
+        const bool selected = editor && editor->selected() == object.get();
+        const meshy::Color tint = selected
+            ? meshy::Color{1.0f, 0.72f, 0.22f, 1.0f}
+            : meshy::Color{0.62f, 0.70f, 0.82f, 1.0f};
+        renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
+                             object->transform().worldMatrix(), camera.position(),
+                             tint, 0.12f, 0.48f);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     ready = false;
     audioOutput.shutdown();
+    editorHistory.reset();
+    editor.reset();
+    playing = false;
     cubeObject = nullptr;
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
     cubeMesh = {};
     renderer.shutdown();
     engine.shutdown();
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeAddCube(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    meshy::GameObject& object = editor->createObject(
+        "Cube " + std::to_string(engine.application().scene().objects().size()));
+    object.transform().setPosition({nextObjectOffset, 0.0f, 0.0f});
+    nextObjectOffset += 1.8f;
+    editor->select(&object);
+    engine.application().scene().synchronizeEcs();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSelectNext(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    const auto& objects = engine.application().scene().objects();
+    if (objects.empty()) { editor->select(nullptr); return; }
+    meshy::GameObject* current = editor->selected();
+    std::size_t index = 0;
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        if (objects[i].get() == current) { index = (i + 1) % objects.size(); break; }
+    }
+    editor->select(objects[index].get());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSelectedName(JNIEnv* env, jclass) {
+    if (!editor || !editor->selected()) return env->NewStringUTF("No object selected");
+    return env->NewStringUTF(editor->selected()->name().c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeMoveSelected(
+    JNIEnv*, jclass, jfloat x, jfloat y, jfloat z) {
+    if (!ready || !editor || !editorHistory || !editor->selected()) return;
+    meshy::GameObject* object = editor->selected();
+    const meshy::Transform& t = object->transform();
+    editorHistory->setTransform(object->entity(), {
+        t.position() + meshy::Vec3{x, y, z}, t.rotation(), t.scale()
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRotateSelected(
+    JNIEnv*, jclass, jfloat x, jfloat y, jfloat z) {
+    if (!ready || !editor || !editorHistory || !editor->selected()) return;
+    meshy::GameObject* object = editor->selected();
+    const meshy::Transform& t = object->transform();
+    editorHistory->setTransform(object->entity(), {
+        t.position(), t.rotation() + meshy::Vec3{x, y, z}, t.scale()
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeScaleSelected(
+    JNIEnv*, jclass, jfloat x, jfloat y, jfloat z) {
+    if (!ready || !editor || !editorHistory || !editor->selected()) return;
+    meshy::GameObject* object = editor->selected();
+    const meshy::Transform& t = object->transform();
+    editorHistory->setTransform(object->entity(), {
+        t.position(), t.rotation(),
+        {t.scale().x * x, t.scale().y * y, t.scale().z * z}
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeUndo(JNIEnv*, jclass) {
+    if (editorHistory) editorHistory->undo();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRedo(JNIEnv*, jclass) {
+    if (editorHistory) editorHistory->redo();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSetPlaying(JNIEnv*, jclass, jboolean value) {
+    playing = value == JNI_TRUE;
 }
