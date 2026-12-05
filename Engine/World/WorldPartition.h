@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "Engine/Math/Math.h"
-#include "Engine/ECS/Entity.h"\n#include "Engine/ECS/Entity.h"
+#include "Engine/ECS/Entity.h"
 
 namespace meshy {
 
