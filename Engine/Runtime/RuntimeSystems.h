@@ -160,6 +160,24 @@ struct DistanceJoint {
 bool solveDistanceJoint(PhysicsWorld& world, const DistanceJoint& joint,
                         float deltaSeconds);
 
+struct JointHandle {
+    std::uint32_t id = 0;
+    explicit operator bool() const { return id != 0; }
+};
+
+class ConstraintSolver {
+public:
+    JointHandle addDistanceJoint(const DistanceJoint& joint);
+    bool remove(JointHandle handle);
+    bool solve(PhysicsWorld& world, float deltaSeconds,
+               std::uint32_t iterations = 8);
+    std::size_t size() const { return joints_.size(); }
+private:
+    struct Entry { JointHandle handle{}; DistanceJoint joint{}; };
+    std::uint32_t nextId_ = 1;
+    std::vector<Entry> joints_;
+};
+
 struct SweepHit {
     bool hit = false;
     float fraction = 1.0f;
