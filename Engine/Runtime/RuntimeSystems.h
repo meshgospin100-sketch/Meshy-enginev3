@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 #include "Engine/Math/Math.h"
 #include "Engine/Physics/PhysicsWorld.h"
@@ -295,6 +296,34 @@ public:
                  GameObject& object, float deltaSeconds,
                  std::uint32_t instructionBudget = 256,
                  std::string* error = nullptr) const;
+};
+
+class GameplayScriptSystem {
+public:
+    bool attach(Scene& scene, Entity entity, ScriptProgram updateProgram,
+                std::string* error = nullptr);
+    bool bindEvent(Scene& scene, Entity entity, const std::string& eventName,
+                   ScriptProgram program, std::string* error = nullptr);
+    bool detach(Scene& scene, Entity entity);
+    void update(Scene& scene, float deltaSeconds);
+    bool dispatchEvent(Scene& scene, const std::string& eventName,
+                       float deltaSeconds = 0.0f,
+                       std::string* error = nullptr);
+    void clear();
+    std::size_t size() const { return entries_.size(); }
+private:
+    struct EventEntry {
+        ScriptProgram program;
+        ScriptInstance instance;
+    };
+    struct Entry {
+        Entity entity{};
+        ScriptProgram updateProgram;
+        ScriptInstance updateInstance;
+        std::unordered_map<std::string, EventEntry> events;
+    };
+    ScriptVm vm_;
+    std::unordered_map<Entity, Entry, EntityHash> entries_;
 };
 
 struct AudioClip {
