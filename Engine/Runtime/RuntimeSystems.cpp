@@ -614,6 +614,144 @@ void ScriptRuntime::clear(Scene& scene) {
     entries_.clear();
 }
 
+bool ScriptProgram::valid(std::string* error) const {
+    if (instructions.empty()) return setError(error, "Script program is empty");
+    for (std::size_t pc = 0; pc < instructions.size(); ++pc) {
+        const ScriptInstruction& instruction = instructions[pc];
+        const auto registerValid = [](std::uint8_t index) { return index < 16; };
+        switch (instruction.opcode) {
+            case ScriptOpcode::LoadImmediate:
+                if (!registerValid(instruction.a) || !std::isfinite(instruction.immediate))
+                    return setError(error, "Script load instruction has an invalid register or value");
+                break;
+            case ScriptOpcode::MoveRegister:
+            case ScriptOpcode::Sine:
+                if (!registerValid(instruction.a) || !registerValid(instruction.b))
+                    return setError(error, "Script instruction references an invalid register");
+                break;
+            case ScriptOpcode::Add:
+            case ScriptOpcode::Multiply:
+                if (!registerValid(instruction.a) || !registerValid(instruction.b) ||
+                    !registerValid(instruction.c))
+                    return setError(error, "Script arithmetic references an invalid register");
+                break;
+            case ScriptOpcode::SetPosition:
+            case ScriptOpcode::Translate:
+            case ScriptOpcode::SetRotation:
+            case ScriptOpcode::SetScale:
+                if (!registerValid(instruction.a) || !registerValid(instruction.b) ||
+                    !registerValid(instruction.c))
+                    return setError(error, "Script transform instruction references an invalid register");
+                break;
+            case ScriptOpcode::Jump:
+                if (instruction.target < 0 ||
+                    static_cast<std::size_t>(instruction.target) >= instructions.size())
+                    return setError(error, "Script jump target is out of range");
+                break;
+            case ScriptOpcode::JumpIfLess:
+                if (!registerValid(instruction.a) || !registerValid(instruction.b) ||
+                    instruction.target < 0 ||
+                    static_cast<std::size_t>(instruction.target) >= instructions.size())
+                    return setError(error, "Script conditional jump is invalid");
+                break;
+            case ScriptOpcode::Wait:
+                if (!std::isfinite(instruction.immediate) || instruction.immediate < 0.0f)
+                    return setError(error, "Script wait duration is invalid");
+                break;
+            case ScriptOpcode::Nop:
+            case ScriptOpcode::Halt:
+                break;
+            default:
+                return setError(error, "Script contains an unknown opcode");
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+bool ScriptVm::execute(const ScriptProgram& program, ScriptInstance& instance,
+                       GameObject& object, float deltaSeconds,
+                       std::uint32_t instructionBudget, std::string* error) const {
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f || instructionBudget == 0)
+        return setError(error, "Script execution timestep or instruction budget is invalid");
+    if (!program.valid(error)) return false;
+    if (instance.finished) { if (error) error->clear(); return true; }
+    if (instance.waitSeconds > 0.0f) {
+        instance.waitSeconds = std::max(0.0f, instance.waitSeconds - deltaSeconds);
+        if (instance.waitSeconds > 0.0f) { if (error) error->clear(); return true; }
+    }
+
+    std::uint32_t executed = 0;
+    while (executed < instructionBudget && !instance.finished) {
+        if (instance.programCounter >= program.instructions.size()) {
+            instance.finished = true;
+            break;
+        }
+        const ScriptInstruction& instruction =
+            program.instructions[instance.programCounter++];
+        ++executed;
+        auto& r = instance.registers;
+        switch (instruction.opcode) {
+            case ScriptOpcode::Nop:
+                break;
+            case ScriptOpcode::Halt:
+                instance.finished = true;
+                break;
+            case ScriptOpcode::LoadImmediate:
+                r[instruction.a] = instruction.immediate;
+                break;
+            case ScriptOpcode::MoveRegister:
+                r[instruction.a] = r[instruction.b];
+                break;
+            case ScriptOpcode::Add:
+                r[instruction.a] = r[instruction.b] + r[instruction.c];
+                break;
+            case ScriptOpcode::Multiply:
+                r[instruction.a] = r[instruction.b] * r[instruction.c];
+                break;
+            case ScriptOpcode::Sine:
+                r[instruction.a] = std::sin(r[instruction.b]);
+                break;
+            case ScriptOpcode::SetPosition:
+                object.transform().setPosition({r[instruction.a], r[instruction.b], r[instruction.c]});
+                break;
+            case ScriptOpcode::Translate:
+                object.transform().setPosition(object.transform().position() +
+                    Vec3{r[instruction.a], r[instruction.b], r[instruction.c]});
+                break;
+            case ScriptOpcode::SetRotation:
+                object.transform().setRotation({r[instruction.a], r[instruction.b], r[instruction.c]});
+                break;
+            case ScriptOpcode::SetScale:
+                object.transform().setScale({r[instruction.a], r[instruction.b], r[instruction.c]});
+                break;
+            case ScriptOpcode::Jump:
+                instance.programCounter = static_cast<std::size_t>(instruction.target);
+                break;
+            case ScriptOpcode::JumpIfLess:
+                if (r[instruction.a] < r[instruction.b])
+                    instance.programCounter = static_cast<std::size_t>(instruction.target);
+                break;
+            case ScriptOpcode::Wait:
+                if (instruction.immediate > 0.0f) {
+                    instance.waitSeconds = instruction.immediate;
+                    if (error) error->clear();
+                    return true;
+                }
+                break;
+        }
+        if (!std::isfinite(r[instruction.a]) && instruction.opcode != ScriptOpcode::Nop &&
+            instruction.opcode != ScriptOpcode::Halt && instruction.opcode != ScriptOpcode::Wait &&
+            instruction.opcode != ScriptOpcode::Jump)
+            return setError(error, "Script produced a non-finite register value");
+    }
+    if (executed == instructionBudget && !instance.finished &&
+        instance.waitSeconds <= 0.0f)
+        return setError(error, "Script instruction budget exhausted; possible infinite loop");
+    if (error) error->clear();
+    return true;
+}
+
 bool AudioClip::valid() const {
     return sampleRate>0 && (channels==1 || channels==2) &&
            !samples.empty() && samples.size()%channels==0;
