@@ -20,6 +20,7 @@ add_library(meshy_engine STATIC
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
     Engine/Runtime/RuntimeSystems.cpp
+    Engine/World/WorldPartition.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
     Engine/Platform/Android/AndroidAudioOutput.cpp
     Editor/Editor.cpp
@@ -75,8 +76,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(gltf_importer_test PRIVATE meshy_engine)
     add_test(NAME gltf_importer_test COMMAND gltf_importer_test)
 
-    # The tests use assert() as their check primitive. Keep assertions enabled
-    # in Release too, so the expressions are evaluated in CI builds.
+    add_executable(world_partition_test Tests/world_partition_test.cpp)
+    target_link_libraries(world_partition_test PRIVATE meshy_engine)
+    add_test(NAME world_partition_test COMMAND world_partition_test)
+
     set(MESHY_TEST_TARGETS
         scene_test
         transform_test
@@ -88,6 +91,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         obj_importer_test
         runtime_systems_test
         gltf_importer_test
+        world_partition_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
