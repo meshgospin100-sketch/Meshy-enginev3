@@ -60,7 +60,7 @@ std::vector<meshy::Vec3> roadControlPoints;
 meshy::RoadKind roadKind = meshy::RoadKind::Local;
 meshy::RoadStructure roadStructure = meshy::RoadStructure::Ground;
 bool roadDrawing = false;
-struct RoadGpuMeshes { meshy::MeshHandle surface{}, markings{}, sidewalks{}, barriers{}, tunnel{}; };
+struct RoadGpuMeshes { std::vector<meshy::MeshHandle> surface, markings, sidewalks, barriers, tunnel; };
 std::unordered_map<meshy::RoadId,RoadGpuMeshes> roadGpuMeshes;
 std::unordered_map<meshy::RoadNodeId,meshy::MeshHandle> junctionGpuMeshes;
 
@@ -149,33 +149,52 @@ meshy::MeshData makeEditorAxisZ(float extent, float thickness) {
 }
 
 
-meshy::MeshData roadMeshToGpu(const meshy::RoadMesh& source) {
-    meshy::MeshData result;
-    if(source.vertices.size()>65535U) return result;
-    result.vertices.reserve(source.vertices.size());
-    for(const auto& vertex:source.vertices)
-        result.vertices.push_back({vertex.position,vertex.normal,vertex.uv});
-    result.indices.reserve(source.indices.size());
-    for(std::uint32_t index:source.indices) {
-        if(index>=source.vertices.size()||index>65535U) return {};
-        result.indices.push_back(static_cast<std::uint16_t>(index));
+std::vector<meshy::MeshHandle> uploadRoadPart(const meshy::RoadMesh& source) {
+    std::vector<meshy::MeshHandle> handles;
+    if(!source.valid()) return handles;
+    meshy::MeshData chunk;
+    std::unordered_map<std::uint32_t,std::uint16_t> remap;
+    auto flush=[&]() -> bool {
+        if(chunk.vertices.empty()||chunk.indices.empty()) return true;
+        const auto handle=renderer.createMesh(chunk);
+        if(!handle) return false;
+        handles.push_back(handle);
+        chunk={}; remap.clear();
+        return true;
+    };
+    for(std::size_t i=0;i+2<source.indices.size();i+=3) {
+        const std::uint32_t tri[3]={source.indices[i],source.indices[i+1],source.indices[i+2]};
+        std::size_t missing=0;
+        for(std::uint32_t index:tri) {
+            if(index>=source.vertices.size()) { for(auto h:handles) renderer.destroyMesh(h); return {}; }
+            if(!remap.count(index)) ++missing;
+        }
+        if(chunk.vertices.size()+missing>65535U && !flush()) {
+            for(auto h:handles) renderer.destroyMesh(h);
+            return {};
+        }
+        for(std::uint32_t index:tri) {
+            auto found=remap.find(index);
+            if(found==remap.end()) {
+                const auto& v=source.vertices[index];
+                const auto local=static_cast<std::uint16_t>(chunk.vertices.size());
+                chunk.vertices.push_back({v.position,v.normal,v.uv});
+                found=remap.emplace(index,local).first;
+            }
+            chunk.indices.push_back(found->second);
+        }
     }
-    return result;
-}
-meshy::MeshHandle uploadRoadPart(const meshy::RoadMesh& mesh) {
-    if(!mesh.valid()) return {};
-    const meshy::MeshData data=roadMeshToGpu(mesh);
-    if(data.vertices.empty()||data.indices.empty()) return {};
-    return renderer.createMesh(data);
+    if(!flush()) { for(auto h:handles) renderer.destroyMesh(h); return {}; }
+    return handles;
 }
 void clearRoadGpuMeshes() {
     for(auto& entry:roadGpuMeshes) {
         auto& m=entry.second;
-        if(m.surface) renderer.destroyMesh(m.surface);
-        if(m.markings) renderer.destroyMesh(m.markings);
-        if(m.sidewalks) renderer.destroyMesh(m.sidewalks);
-        if(m.barriers) renderer.destroyMesh(m.barriers);
-        if(m.tunnel) renderer.destroyMesh(m.tunnel);
+        for(auto h:m.surface) if(h) renderer.destroyMesh(h);
+        for(auto h:m.markings) if(h) renderer.destroyMesh(h);
+        for(auto h:m.sidewalks) if(h) renderer.destroyMesh(h);
+        for(auto h:m.barriers) if(h) renderer.destroyMesh(h);
+        for(auto h:m.tunnel) if(h) renderer.destroyMesh(h);
     }
     for(auto& entry:junctionGpuMeshes) if(entry.second) renderer.destroyMesh(entry.second);
     roadGpuMeshes.clear(); junctionGpuMeshes.clear();
@@ -190,7 +209,7 @@ bool uploadRoadNetworkMeshes() {
         gpu.sidewalks=uploadRoadPart(road.sidewalks);
         gpu.barriers=uploadRoadPart(road.barriers);
         gpu.tunnel=uploadRoadPart(road.tunnelLining);
-        if(road.surface.valid()&&!gpu.surface) return false;
+        if(road.surface.valid()&&gpu.surface.empty()) return false;
         roadGpuMeshes.emplace(entry.first,gpu);
     }
     for(const auto& entry:roadNetwork.nodes()) if(entry.second.intersectionSurface.valid()) {
@@ -432,11 +451,11 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     }
     for(const auto& entry:roadGpuMeshes) {
         const auto& gpu=entry.second;
-        if(gpu.surface) renderer.drawMeshPbr(gpu.surface,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.105f,0.11f,0.12f,1},0.0f,0.94f);
-        if(gpu.sidewalks) renderer.drawMeshPbr(gpu.sidewalks,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.42f,0.42f,0.40f,1},0.0f,0.9f);
-        if(gpu.markings) renderer.drawMeshPbr(gpu.markings,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.95f,0.82f,0.28f,1},0.0f,0.7f);
-        if(gpu.barriers) renderer.drawMeshPbr(gpu.barriers,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.65f,0.66f,0.68f,1},0.25f,0.6f);
-        if(gpu.tunnel) renderer.drawMeshPbr(gpu.tunnel,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.38f,0.39f,0.40f,1},0.0f,0.85f);
+        for(auto h:gpu.surface) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.105f,0.11f,0.12f,1},0.0f,0.94f);
+        for(auto h:gpu.sidewalks) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.42f,0.42f,0.40f,1},0.0f,0.9f);
+        for(auto h:gpu.markings) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.95f,0.82f,0.28f,1},0.0f,0.7f);
+        for(auto h:gpu.barriers) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.65f,0.66f,0.68f,1},0.25f,0.6f);
+        for(auto h:gpu.tunnel) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.38f,0.39f,0.40f,1},0.0f,0.85f);
     }
     for(const auto& entry:junctionGpuMeshes) if(entry.second)
         renderer.drawMeshPbr(entry.second,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.13f,0.14f,0.15f,1},0.0f,0.92f);
