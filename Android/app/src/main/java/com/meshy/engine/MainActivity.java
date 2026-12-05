@@ -457,6 +457,7 @@ public final class MainActivity extends Activity {
         private boolean multiTouch;
         private volatile boolean gizmoStartPending;
         private volatile boolean gizmoDragArmed;
+        private volatile boolean gestureActive;
 
         EngineView(Context context, SelectionCallback selectionCallback) {
             super(context);
@@ -485,18 +486,23 @@ public final class MainActivity extends Activity {
                 multiTouch = false;
                 final float sx=event.getX(), sy=event.getY();
                 final int vw=getWidth(), vh=getHeight();
+                gestureActive = true;
                 gizmoStartPending = true;
                 gizmoDragArmed = false;
                 queueEvent(() -> {
                     final boolean armed = NativeBridge.nativeBeginGizmoDrag(sx,sy,vw,vh);
                     post(() -> {
-                        gizmoDragArmed = armed;
+                        if (gestureActive) gizmoDragArmed = armed;
                         gizmoStartPending = false;
                     });
                 });
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                gestureActive = false;
+                gestureActive = false;
+                gizmoStartPending = false;
+                gizmoDragArmed = false;
                 queueEvent(NativeBridge::nativeEndGizmoDrag);
                 multiTouch = true;
                 lastX = (event.getX(0) + event.getX(1)) * 0.5f;
@@ -545,6 +551,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
+                gestureActive = false;
                 gizmoStartPending = false;
                 gizmoDragArmed = false;
                 queueEvent(() -> {
