@@ -20,6 +20,7 @@ public final class NativeBridge {
     public static native void nativeStopAudio();
     public static native void nativeSelectNext();
     public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);
+    public static native void nativeCameraGesture(float orbitX, float orbitY, float panX, float panY, float zoomDelta);
     public static native String nativeSelectedName();
     public static native void nativeMoveSelected(float x, float y, float z);
     public static native void nativeRotateSelected(float x, float y, float z);
