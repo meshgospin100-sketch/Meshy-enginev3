@@ -21,6 +21,13 @@ int main() {
     assert(renderer.initialize());
     const meshy::MeshHandle handle = renderer.createMesh(cube);
     assert(static_cast<bool>(handle));
+    meshy::MeshData deformed = cube;
+    deformed.vertices[0].position.x += 0.25f;
+    assert(renderer.updateMesh(handle, deformed));
+    assert(!renderer.updateMesh({}, deformed));
+    meshy::MeshData invalid = deformed;
+    invalid.indices[0] = 65535;
+    assert(!renderer.updateMesh(handle, invalid));
     renderer.drawMesh(handle, vp, meshy::Mat4::identity(), {1,0,0,1});
     const meshy::TextureHandle texture =
         renderer.createTexture2D(1, 1, {255, 128, 64, 255});
