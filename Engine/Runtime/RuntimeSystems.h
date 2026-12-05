@@ -108,6 +108,30 @@ private:
     bool loop_ = true;
 };
 
+// Two-clip animation mixer. Both clips are sampled against the same rest pose;
+// cross-fades therefore do not accumulate transforms across frames.
+class AnimationMixer {
+public:
+    void setBasePose(const Skeleton& skeleton);
+    void play(const AnimationClip* clip, bool loop = true);
+    void crossFade(const AnimationClip* clip, float durationSeconds, bool loop = true);
+    void stop();
+    void update(float deltaSeconds, Skeleton& output);
+    bool playing() const { return current_.clip != nullptr; }
+    bool blending() const { return next_.clip != nullptr; }
+    float blendWeight() const { return fadeDuration_ > 0.0f
+        ? saturate(fadeElapsed_ / fadeDuration_) : 1.0f; }
+private:
+    struct Playback { const AnimationClip* clip = nullptr; float time = 0.0f; bool loop = true; };
+    Skeleton basePose_;
+    Playback current_;
+    Playback next_;
+    float fadeElapsed_ = 0.0f;
+    float fadeDuration_ = 0.0f;
+    bool hasBasePose_ = false;
+};
+
+
 struct Texture2D {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
