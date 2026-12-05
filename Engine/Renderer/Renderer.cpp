@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 #ifdef __ANDROID__
@@ -24,6 +25,33 @@ GLuint compileShader(GLenum type, const char* source) {
     }
     return shader;
 }
+
+GLuint linkProgram(const char* vertexSource, const char* fragmentSource,
+                   bool withUv = false) {
+    const GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexSource);
+    const GLuint fragment = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
+    if (!vertex || !fragment) {
+        if (vertex) glDeleteShader(vertex);
+        if (fragment) glDeleteShader(fragment);
+        return 0;
+    }
+    const GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glBindAttribLocation(program, 0, "aPosition");
+    glBindAttribLocation(program, 1, "aNormal");
+    if (withUv) glBindAttribLocation(program, 2, "aUv");
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    GLint success = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &success);
+    if (success != GL_TRUE) {
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
 #endif
 
 } // namespace
@@ -35,7 +63,10 @@ Renderer::~Renderer() {
 bool Renderer::initialize() {
     if (initialized_) return true;
 #ifdef __ANDROID__
-    if (!createProgram()) return false;
+    if (!createProgram() || !createPbrProgram()) {
+        shutdown();
+        return false;
+    }
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_CULL_FACE);
@@ -65,30 +96,8 @@ bool Renderer::createProgram() {
         "float light=0.28+0.72*diffuse; "
         "gl_FragColor=vec4(uColor.rgb*light,uColor.a); }\n";
 
-    const GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexSource);
-    const GLuint fragment = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
-    if (!vertex || !fragment) {
-        if (vertex) glDeleteShader(vertex);
-        if (fragment) glDeleteShader(fragment);
-        return false;
-    }
-
-    const GLuint program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glBindAttribLocation(program, 0, "aPosition");
-    glBindAttribLocation(program, 1, "aNormal");
-    glLinkProgram(program);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-
-    GLint success = GL_FALSE;
-    glGetProgramiv(program, GL_LINK_STATUS, &success);
-    if (success != GL_TRUE) {
-        glDeleteProgram(program);
-        return false;
-    }
-    program_ = program;
+    program_ = linkProgram(vertexSource, fragmentSource);
+    if (!program_) return false;
     positionLocation_ = 0;
     normalLocation_ = 1;
     mvpLocation_ = glGetUniformLocation(program_, "uMvp");
@@ -100,16 +109,99 @@ bool Renderer::createProgram() {
 #endif
 }
 
+bool Renderer::createPbrProgram() {
+#ifdef __ANDROID__
+    static const char* vertexSource =
+        "attribute vec3 aPosition;\n"
+        "attribute vec3 aNormal;\n"
+        "attribute vec2 aUv;\n"
+        "uniform mat4 uMvp;\n"
+        "uniform mat4 uModel;\n"
+        "varying vec3 vNormal;\n"
+        "varying vec3 vWorldPosition;\n"
+        "varying vec2 vUv;\n"
+        "void main(){ vec4 world=uModel*vec4(aPosition,1.0); "
+        "vWorldPosition=world.xyz; "
+        "vNormal=normalize(mat3(uModel)*aNormal); vUv=aUv; "
+        "gl_Position=uMvp*vec4(aPosition,1.0); }\n";
+    static const char* fragmentSource =
+        "precision mediump float;\n"
+        "uniform vec4 uBaseColor;\n"
+        "uniform float uMetallic;\n"
+        "uniform float uRoughness;\n"
+        "uniform vec3 uEmissive;\n"
+        "uniform vec3 uCameraPosition;\n"
+        "uniform sampler2D uBaseColorMap;\n"
+        "uniform float uUseTexture;\n"
+        "varying vec3 vNormal;\n"
+        "varying vec3 vWorldPosition;\n"
+        "varying vec2 vUv;\n"
+        "const float PI=3.14159265358979323846;\n"
+        "vec3 fresnelSchlick(float c,vec3 f0){ "
+        "return f0+(1.0-f0)*pow(1.0-c,5.0); }\n"
+        "void main(){\n"
+        " vec4 texel=mix(vec4(1.0),texture2D(uBaseColorMap,vUv),uUseTexture);\n"
+        " vec4 base=uBaseColor*texel; vec3 albedo=max(base.rgb,vec3(0.0));\n"
+        " float metallic=clamp(uMetallic,0.0,1.0);\n"
+        " float roughness=clamp(uRoughness,0.045,1.0);\n"
+        " vec3 N=normalize(vNormal); vec3 V=normalize(uCameraPosition-vWorldPosition);\n"
+        " vec3 L=normalize(vec3(-0.4,0.8,0.5)); vec3 H=normalize(V+L);\n"
+        " float NdotL=max(dot(N,L),0.0); float NdotV=max(dot(N,V),0.0);\n"
+        " float NdotH=max(dot(N,H),0.0); float VdotH=max(dot(V,H),0.0);\n"
+        " vec3 f0=mix(vec3(0.04),albedo,metallic);\n"
+        " vec3 F=fresnelSchlick(VdotH,f0);\n"
+        " float a=roughness*roughness; float a2=a*a;\n"
+        " float d=NdotH*NdotH*(a2-1.0)+1.0;\n"
+        " float D=a2/max(PI*d*d,0.0001);\n"
+        " float k=(roughness+1.0); k=k*k/8.0;\n"
+        " float Gv=NdotV/max(NdotV*(1.0-k)+k,0.0001);\n"
+        " float Gl=NdotL/max(NdotL*(1.0-k)+k,0.0001);\n"
+        " vec3 specular=(D*Gv*Gl*F)/max(4.0*NdotV*NdotL,0.0001);\n"
+        " vec3 kd=(1.0-F)*(1.0-metallic);\n"
+        " vec3 direct=(kd*albedo/PI+specular)*NdotL*vec3(2.8,2.7,2.5);\n"
+        " vec3 ambient=albedo*0.08;\n"
+        " vec3 color=direct+ambient+uEmissive;\n"
+        " color=color/(color+vec3(1.0)); color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));\n"
+        " gl_FragColor=vec4(color,base.a);\n"
+        "}\n";
+
+    pbrProgram_ = linkProgram(vertexSource, fragmentSource, true);
+    if (!pbrProgram_) return false;
+    pbrMvpLocation_ = glGetUniformLocation(pbrProgram_, "uMvp");
+    pbrModelLocation_ = glGetUniformLocation(pbrProgram_, "uModel");
+    pbrCameraLocation_ = glGetUniformLocation(pbrProgram_, "uCameraPosition");
+    pbrBaseColorLocation_ = glGetUniformLocation(pbrProgram_, "uBaseColor");
+    pbrMetallicLocation_ = glGetUniformLocation(pbrProgram_, "uMetallic");
+    pbrRoughnessLocation_ = glGetUniformLocation(pbrProgram_, "uRoughness");
+    pbrEmissiveLocation_ = glGetUniformLocation(pbrProgram_, "uEmissive");
+    pbrTextureLocation_ = glGetUniformLocation(pbrProgram_, "uBaseColorMap");
+    pbrUseTextureLocation_ = glGetUniformLocation(pbrProgram_, "uUseTexture");
+    return pbrMvpLocation_ >= 0 && pbrModelLocation_ >= 0 &&
+           pbrCameraLocation_ >= 0 && pbrBaseColorLocation_ >= 0 &&
+           pbrMetallicLocation_ >= 0 && pbrRoughnessLocation_ >= 0 &&
+           pbrEmissiveLocation_ >= 0 && pbrTextureLocation_ >= 0 &&
+           pbrUseTextureLocation_ >= 0;
+#else
+    return true;
+#endif
+}
+
 void Renderer::shutdown() {
 #ifdef __ANDROID__
     for (auto& entry : meshes_) {
         if (entry.second.vertexBuffer) glDeleteBuffers(1, &entry.second.vertexBuffer);
         if (entry.second.indexBuffer) glDeleteBuffers(1, &entry.second.indexBuffer);
     }
+    for (auto& entry : textures_) {
+        if (entry.second.texture) glDeleteTextures(1, &entry.second.texture);
+    }
     if (program_) glDeleteProgram(program_);
+    if (pbrProgram_) glDeleteProgram(pbrProgram_);
 #endif
     meshes_.clear();
+    textures_.clear();
     program_ = 0;
+    pbrProgram_ = 0;
     initialized_ = false;
 }
 
@@ -174,6 +266,43 @@ bool Renderer::destroyMesh(MeshHandle handle) {
     return true;
 }
 
+TextureHandle Renderer::createTexture2D(std::uint32_t width, std::uint32_t height,
+                                        const std::vector<std::uint8_t>& rgba8) {
+    if (width == 0 || height == 0 ||
+        static_cast<std::uint64_t>(width) * height * 4U != rgba8.size()) return {};
+    const std::uint32_t id = nextTextureId_++;
+    GpuTexture resource;
+    resource.width = width;
+    resource.height = height;
+    resource.cpuData = rgba8;
+#ifdef __ANDROID__
+    if (initialized_) {
+        glGenTextures(1, &resource.texture);
+        glBindTexture(GL_TEXTURE_2D, resource.texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
+                     static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     resource.cpuData.data());
+        if (!resource.texture) return {};
+    }
+#endif
+    textures_.emplace(id, std::move(resource));
+    return {id};
+}
+
+bool Renderer::destroyTexture(TextureHandle handle) {
+    const auto it = textures_.find(handle.id);
+    if (it == textures_.end()) return false;
+#ifdef __ANDROID__
+    if (it->second.texture) glDeleteTextures(1, &it->second.texture);
+#endif
+    textures_.erase(it);
+    return true;
+}
+
 void Renderer::drawMesh(MeshHandle handle, const Mat4& viewProjection,
                         const Mat4& model, Color color) {
 #ifdef __ANDROID__
@@ -181,7 +310,6 @@ void Renderer::drawMesh(MeshHandle handle, const Mat4& viewProjection,
     if (!initialized_ || program_ == 0 || it == meshes_.end()) return;
     GpuMesh& mesh = it->second;
 
-    // Lazily upload resources created before the EGL context was ready.
     if (!mesh.vertexBuffer || !mesh.indexBuffer) {
         glGenBuffers(1, &mesh.vertexBuffer);
         glBindBuffer(GL_ARRAY_BUFFER, mesh.vertexBuffer);
@@ -214,6 +342,82 @@ void Renderer::drawMesh(MeshHandle handle, const Mat4& viewProjection,
     glDisableVertexAttribArray(static_cast<GLuint>(normalLocation_));
 #else
     (void)handle; (void)viewProjection; (void)model; (void)color;
+#endif
+}
+
+void Renderer::drawMeshPbr(MeshHandle handle, const Mat4& viewProjection,
+                           const Mat4& model, Vec3 cameraPosition,
+                           Color baseColor, float metallic, float roughness,
+                           TextureHandle baseColorTexture, Vec3 emissive) {
+#ifdef __ANDROID__
+    const auto meshIt = meshes_.find(handle.id);
+    if (!initialized_ || pbrProgram_ == 0 || meshIt == meshes_.end()) return;
+    GpuMesh& mesh = meshIt->second;
+    if (!mesh.vertexBuffer || !mesh.indexBuffer) {
+        glGenBuffers(1, &mesh.vertexBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, mesh.vertexBuffer);
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(mesh.cpuData.vertices.size() * sizeof(MeshVertex)),
+                     mesh.cpuData.vertices.data(), GL_STATIC_DRAW);
+        glGenBuffers(1, &mesh.indexBuffer);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(mesh.cpuData.indices.size() * sizeof(std::uint16_t)),
+                     mesh.cpuData.indices.data(), GL_STATIC_DRAW);
+    }
+
+    GpuTexture* texture = nullptr;
+    if (baseColorTexture) {
+        const auto textureIt = textures_.find(baseColorTexture.id);
+        if (textureIt != textures_.end()) {
+            texture = &textureIt->second;
+            if (!texture->texture) {
+                glGenTextures(1, &texture->texture);
+                glBindTexture(GL_TEXTURE_2D, texture->texture);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                    static_cast<GLsizei>(texture->width), static_cast<GLsizei>(texture->height),
+                    0, GL_RGBA, GL_UNSIGNED_BYTE, texture->cpuData.data());
+                if (!texture->texture) texture = nullptr;
+            }
+        }
+    }
+
+    const Mat4 mvp = viewProjection * model;
+    glUseProgram(pbrProgram_);
+    glUniformMatrix4fv(pbrMvpLocation_, 1, GL_FALSE, mvp.values());
+    glUniformMatrix4fv(pbrModelLocation_, 1, GL_FALSE, model.values());
+    glUniform3f(pbrCameraLocation_, cameraPosition.x, cameraPosition.y, cameraPosition.z);
+    glUniform4f(pbrBaseColorLocation_, baseColor.r, baseColor.g, baseColor.b, baseColor.a);
+    glUniform1f(pbrMetallicLocation_, std::clamp(metallic, 0.0f, 1.0f));
+    glUniform1f(pbrRoughnessLocation_, std::clamp(roughness, 0.045f, 1.0f));
+    glUniform3f(pbrEmissiveLocation_, emissive.x, emissive.y, emissive.z);
+    glUniform1f(pbrUseTextureLocation_, texture ? 1.0f : 0.0f);
+    glUniform1i(pbrTextureLocation_, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture ? texture->texture : 0);
+
+    glBindBuffer(GL_ARRAY_BUFFER, mesh.vertexBuffer);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<const void*>(offsetof(MeshVertex, position)));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<const void*>(offsetof(MeshVertex, normal)));
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<const void*>(offsetof(MeshVertex, uv)));
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indexCount), GL_UNSIGNED_SHORT, nullptr);
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glDisableVertexAttribArray(2);
+#else
+    (void)handle; (void)viewProjection; (void)model; (void)cameraPosition;
+    (void)baseColor; (void)metallic; (void)roughness; (void)baseColorTexture; (void)emissive;
 #endif
 }
 
