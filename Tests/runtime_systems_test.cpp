@@ -237,11 +237,24 @@ int main() {
         {ScriptOpcode::Halt,0,0,0,0.0f,-1}
     };
     assert(gameplayScripts.bindEvent(scene, scriptedB.entity(), "interact", onInteract));
+    ScriptProgram onUpdate;
+    onUpdate.name = "On Update";
+    onUpdate.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,0.5f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,0.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    assert(gameplayScripts.bindEvent(scene, scriptedB.entity(), "update", onUpdate));
     assert(gameplayScripts.size() == 2);
     gameplayScripts.update(scene, 1.0f / 60.0f);
     assert(std::abs(scriptedA.transform().position().z - 1.0f) < 0.001f);
     assert(std::abs(scriptedA.transform().position().x - 2.0f) < 0.001f);
     assert(std::abs(scriptedB.transform().position().y - 3.0f) < 0.001f);
+    assert(std::abs(scriptedB.transform().position().x - 0.5f) < 0.001f);
+    gameplayScripts.update(scene, 1.0f / 60.0f);
+    assert(std::abs(scriptedB.transform().position().x - 1.0f) < 0.001f);
     assert(gameplayScripts.dispatchEvent(scene, "interact"));
     assert(std::abs(scriptedB.transform().position().z - 4.0f) < 0.001f);
     assert(!gameplayScripts.dispatchEvent(scene, "missing_event"));
