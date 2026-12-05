@@ -833,6 +833,7 @@ bool ScriptCompiler::compile(const std::string& source,
                               std::string* error) {
     ScriptProgram result;
     result.name = "User Script";
+    result.source = source;
     std::unordered_map<std::string, std::int32_t> labels;
     struct Fixup { std::size_t instruction; std::string label; std::size_t line; };
     std::vector<Fixup> fixups;
@@ -1094,6 +1095,9 @@ bool GameplayScriptSystem::attach(Scene& scene, Entity entity,
                                   std::string* error) {
     if (!scene.find(entity)) return setError(error, "Cannot attach a script to a missing entity");
     if (!updateProgram.valid(error)) return false;
+    ScriptComponent* persisted = scene.registry().tryGet<ScriptComponent>(entity);
+    if (!persisted) persisted = &scene.registry().emplace<ScriptComponent>(entity);
+    persisted->updateSource = updateProgram.source;
     auto existing = entries_.find(entity);
     if (existing != entries_.end()) {
         existing->second.updateProgram = std::move(updateProgram);
@@ -1117,6 +1121,9 @@ bool GameplayScriptSystem::bindEvent(Scene& scene, Entity entity,
     if (eventName.empty() || eventName.size() > 96)
         return setError(error, "Event name must contain 1 to 96 characters");
     if (!program.valid(error)) return false;
+    ScriptComponent* persisted = scene.registry().tryGet<ScriptComponent>(entity);
+    if (!persisted) persisted = &scene.registry().emplace<ScriptComponent>(entity);
+    persisted->eventSources[eventName] = program.source;
     Entry& entry = entries_[entity];
     entry.entity = entity;
     entry.events[eventName] = EventEntry{
@@ -1127,7 +1134,36 @@ bool GameplayScriptSystem::bindEvent(Scene& scene, Entity entity,
 
 bool GameplayScriptSystem::detach(Scene& scene, Entity entity) {
     if (!scene.find(entity)) return false;
-    return entries_.erase(entity) != 0;
+    const bool removed = entries_.erase(entity) != 0;
+    scene.registry().remove<ScriptComponent>(entity);
+    return removed;
+}
+
+bool GameplayScriptSystem::restoreFromScene(Scene& scene, std::string* error) {
+    clear();
+    for (const auto& object : scene.objects()) {
+        const Entity entity = object->entity();
+        const ScriptComponent* component = scene.registry().tryGet<ScriptComponent>(entity);
+        if (!component || !component->enabled) continue;
+        const std::string updateSource = component->updateSource;
+        const auto eventSources = component->eventSources;
+        if (!updateSource.empty()) {
+            ScriptProgram update;
+            std::string compileError;
+            if (!ScriptCompiler::compile(updateSource, update, &compileError))
+                return setError(error, "Could not restore update script on '" + object->name() + "': " + compileError);
+            if (!attach(scene, entity, std::move(update), error)) return false;
+        }
+        for (const auto& event : eventSources) {
+            ScriptProgram program;
+            std::string compileError;
+            if (!ScriptCompiler::compile(event.second, program, &compileError))
+                return setError(error, "Could not restore event '" + event.first + "' on '" + object->name() + "': " + compileError);
+            if (!bindEvent(scene, entity, event.first, std::move(program), error)) return false;
+        }
+    }
+    if (error) error->clear();
+    return true;
 }
 
 void GameplayScriptSystem::update(Scene& scene, float deltaSeconds) {
