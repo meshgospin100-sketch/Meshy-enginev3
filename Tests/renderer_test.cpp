@@ -1,6 +1,7 @@
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Mesh.h"
 #include "Engine/Renderer/Renderer.h"
+#include "Engine/Renderer/Frustum.h"
 
 #include <cassert>
 
@@ -14,6 +15,15 @@ int main() {
     camera.lookAt({0,0,0});
     camera.setPerspective(60.0f, 2.0f, 0.1f, 100.0f);
     const meshy::Mat4 vp = camera.viewProjection();
+    const meshy::Bounds3 cubeBounds = meshy::calculateBounds(cube.vertices);
+    assert(cubeBounds.valid);
+    assert(meshy::visibleInFrustum(cubeBounds, vp, meshy::Mat4::identity()));
+    assert(!meshy::visibleInFrustum(cubeBounds, vp,
+                                    meshy::translationMatrix({100.0f, 0.0f, 0.0f})));
+    assert(!meshy::visibleInFrustum(cubeBounds, vp,
+                                    meshy::translationMatrix({0.0f, 0.0f, 10.0f})));
+    assert(meshy::visibleInFrustum(cubeBounds, vp,
+                                   meshy::translationMatrix({0.0f, 0.0f, -20.0f})));
     assert(vp.at(0,0) != 0.0f);
     assert(vp.at(1,1) != 0.0f);
 
