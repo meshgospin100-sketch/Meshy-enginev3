@@ -1097,6 +1097,7 @@ bool GameplayScriptSystem::attach(Scene& scene, Entity entity,
     if (!updateProgram.valid(error)) return false;
     ScriptComponent* persisted = scene.registry().tryGet<ScriptComponent>(entity);
     if (!persisted) persisted = &scene.registry().emplace<ScriptComponent>(entity);
+    persisted->enabled = true;
     persisted->updateSource = updateProgram.source;
     auto existing = entries_.find(entity);
     if (existing != entries_.end()) {
@@ -1123,6 +1124,7 @@ bool GameplayScriptSystem::bindEvent(Scene& scene, Entity entity,
     if (!program.valid(error)) return false;
     ScriptComponent* persisted = scene.registry().tryGet<ScriptComponent>(entity);
     if (!persisted) persisted = &scene.registry().emplace<ScriptComponent>(entity);
+    persisted->enabled = true;
     persisted->eventSources[eventName] = program.source;
     Entry& entry = entries_[entity];
     entry.entity = entity;
