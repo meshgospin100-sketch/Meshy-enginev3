@@ -2,6 +2,10 @@
 
 **Meshy Engine V3** is an Android-first native C++17 game-engine project by **MESH**. The Android shell is Java; the engine systems and renderer are native C++ and OpenGL ES 2.0. It does not use a WebView.
 
+### Android editor viewport controls
+
+The Android editor keeps its tool actions in a horizontally scrollable toolbar, opens the transform/terrain tools in a scrollable drawer, and leaves the viewport available for direct interaction. Tap an object to select it, drag with one finger to orbit the camera, and use two fingers to pan and pinch-zoom. The editor viewport also draws a ground grid with red X and blue Z axes. These controls are currently an early mobile editor workflow; full Unreal-style transform gizmos, hierarchy tree, and inspector panels remain future work.
+
 ## Implemented engine foundations
 
 - **Core and math:** explicit engine/application lifecycle, vectors, quaternions, column-major matrices, projection/view math and TRS composition.
