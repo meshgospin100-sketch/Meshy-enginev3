@@ -146,6 +146,7 @@ struct VehicleAgent {
     float distanceOnLane = 0.0f;
     float speed = 0.0f;
     float maxAcceleration = 3.0f;
+    float maxSpeed = 13.9f;
     float comfortableBrake = 5.0f;
     float desiredHeadway = 1.5f;
     float vehicleLength = 4.5f;
