@@ -1119,7 +1119,8 @@ bool GameplayScriptSystem::bindEvent(Scene& scene, Entity entity,
     if (!program.valid(error)) return false;
     Entry& entry = entries_[entity];
     entry.entity = entity;
-    entry.events[eventName] = EventEntry{std::move(program), {}};
+    entry.events[eventName] = EventEntry{
+        std::move(program), {}, eventName == "update"};
     if (error) error->clear();
     return true;
 }
@@ -1165,11 +1166,16 @@ void GameplayScriptSystem::update(Scene& scene, float deltaSeconds) {
         }
         for (auto& event : entry.events) {
             EventEntry& eventEntry = event.second;
-            if (!eventEntry.pending || eventEntry.instance.finished) continue;
+            if (event.first == "update" && eventEntry.instance.finished) {
+                eventEntry.instance = {};
+                eventEntry.pending = true;
+            }
+            if (!eventEntry.pending) continue;
             std::string error;
             if (!vm_.execute(eventEntry.program, eventEntry.instance, *object,
                              deltaSeconds, 256, &error))
                 eventEntry.instance.finished = true;
+            eventEntry.pending = !eventEntry.instance.finished;
             changed = true;
         }
         ++it;
