@@ -388,6 +388,7 @@ public final class MainActivity extends Activity {
                 mainHandler.post(() -> {
                     if (selectedObject != null) selectedObject.setText("Selected: " + name);
                     if (inspectorDetails != null) inspectorDetails.setText(details);
+                    refreshOutliner();
                 });
             }
         });
