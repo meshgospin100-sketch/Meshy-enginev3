@@ -271,11 +271,11 @@ int main() {
 
     ScriptProgram advancedProgram;
     assert(ScriptCompiler::compile(
-        "set r0 1\\nset r1 2\\nadd r2 r0 r1\\n"
-        "if_less r0 r1 move_object\\n"
-        "set_position 90 90 90\\njump finished\\n"
-        "move_object:\\ntranslate_regs r2 r1 r0\\n"
-        "finished:\\nhalt\\n",
+        "set r0 1\nset r1 2\nadd r2 r0 r1\n"
+        "if_less r0 r1 move_object\n"
+        "set_position 90 90 90\njump finished\n"
+        "move_object:\ntranslate_regs r2 r1 r0\n"
+        "finished:\nhalt\n",
         advancedProgram, &compileError));
     GameObject& advancedObject = scene.createObject("Advanced script object");
     ScriptInstance advancedInstance;
@@ -285,7 +285,7 @@ int main() {
     assert(std::abs(advancedObject.transform().position().y - 2.0f) < 0.001f);
     assert(std::abs(advancedObject.transform().position().z - 1.0f) < 0.001f);
     ScriptProgram unknownLabel;
-    assert(!ScriptCompiler::compile("jump nowhere\\n", unknownLabel, &compileError));
+    assert(!ScriptCompiler::compile("jump nowhere\n", unknownLabel, &compileError));
 
 
     // Deterministic PCM mixing (mono to stereo).
