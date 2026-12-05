@@ -5,6 +5,9 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <vector>
+
+#include "Engine/Assets/GltfImporter.h"
 
 #include "Engine/Core/Engine.h"
 #include "Editor/Editor.h"
@@ -30,6 +33,17 @@ float nextObjectOffset = 2.0f;
 std::chrono::steady_clock::time_point previousFrame{};
 bool ready = false;
 bool playing = false;
+
+struct ImportedDraw {
+    meshy::GameObject* object = nullptr;
+    meshy::MeshHandle handle{};
+    meshy::MeshData cpuMesh;
+    meshy::Color baseColor{};
+    float metallic = 0.0f;
+    float roughness = 1.0f;
+    meshy::Vec3 emissive{};
+};
+std::vector<ImportedDraw> importedDraws;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -38,6 +52,7 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     // Recreate GPU objects against the newly current context.
     if (renderer.isInitialized()) renderer.shutdown();
     cubeMesh = {};
+    for (ImportedDraw& draw : importedDraws) draw.handle = {};
     ready = false;
 
     if (!engine.initialize() || !renderer.initialize()) return;
@@ -45,6 +60,9 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     audioOutput.initialize();
 
     cubeMesh = renderer.createMesh(meshy::makeCubeMesh(1.5f));
+    for (ImportedDraw& draw : importedDraws) {
+        draw.handle = renderer.createMesh(draw.cpuMesh);
+    }
     if (!cubeMesh) {
         renderer.shutdown();
         return;
@@ -95,12 +113,27 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     for (const auto& object : engine.application().scene().objects()) {
         if (!object) continue;
         const bool selected = editor && editor->selected() == object.get();
+        const auto imported = std::find_if(importedDraws.begin(), importedDraws.end(),
+            [&object](const ImportedDraw& draw) { return draw.object == object.get(); });
+        if (imported != importedDraws.end()) continue;
         const meshy::Color tint = selected
             ? meshy::Color{1.0f, 0.72f, 0.22f, 1.0f}
             : meshy::Color{0.62f, 0.70f, 0.82f, 1.0f};
         renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
                              object->transform().worldMatrix(), camera.position(),
                              tint, 0.12f, 0.48f);
+    }
+    for (const ImportedDraw& draw : importedDraws) {
+        if (!draw.object || !draw.handle) continue;
+        const bool selected = editor && editor->selected() == draw.object;
+        meshy::Color tint = draw.baseColor;
+        if (selected) {
+            tint.r = std::min(1.0f, tint.r * 1.18f);
+            tint.g = std::min(1.0f, tint.g * 1.12f);
+        }
+        renderer.drawMeshPbr(draw.handle, camera.viewProjection(),
+                             draw.object->transform().worldMatrix(), camera.position(),
+                             tint, draw.metallic, draw.roughness, {}, draw.emissive);
     }
 }
 
@@ -114,6 +147,10 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     cubeObject = nullptr;
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
     cubeMesh = {};
+    for (ImportedDraw& draw : importedDraws) {
+        if (draw.handle) renderer.destroyMesh(draw.handle);
+    }
+    importedDraws.clear();
     renderer.shutdown();
     engine.shutdown();
 }
@@ -260,4 +297,99 @@ Java_com_meshy_engine_NativeBridge_nativeTouch(
         }
     }
     editor->select(picked);
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeImportGlb(
+    JNIEnv* env, jclass, jstring javaPath) {
+    if (!ready || !javaPath) return env->NewStringUTF("Engine is not ready");
+    const char* rawPath = env->GetStringUTFChars(javaPath, nullptr);
+    if (!rawPath) return env->NewStringUTF("Could not read file path");
+    const std::string path(rawPath);
+    env->ReleaseStringUTFChars(javaPath, rawPath);
+
+    meshy::GltfAsset asset;
+    std::string error;
+    if (!meshy::GltfImporter::loadFile(path, asset, &error)) {
+        return env->NewStringUTF(error.c_str());
+    }
+
+    auto& scene = engine.application().scene();
+    std::vector<meshy::GameObject*> objects;
+    objects.reserve(asset.nodes.size());
+    for (std::size_t i = 0; i < asset.nodes.size(); ++i) {
+        const meshy::GltfNode& node = asset.nodes[i];
+        meshy::GameObject& object = scene.createObject(node.name);
+        object.transform().setPosition(node.translation);
+        object.transform().setRotation(node.rotation);
+        object.transform().setScale(node.scale);
+        objects.push_back(&object);
+    }
+    for (std::size_t i = 0; i < asset.nodes.size(); ++i) {
+        const std::int32_t parent = asset.nodes[i].parent;
+        if (parent >= 0 && static_cast<std::size_t>(parent) < objects.size()) {
+            if (!objects[i]->setParent(objects[static_cast<std::size_t>(parent)])) {
+                return env->NewStringUTF("Imported node hierarchy contains an invalid parent cycle");
+            }
+        }
+    }
+
+    std::size_t createdMeshes = 0;
+    for (std::size_t nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex) {
+        const meshy::GltfNode& node = asset.nodes[nodeIndex];
+        if (node.mesh < 0) continue;
+        for (const meshy::GltfPrimitive& primitive : asset.primitives) {
+            if (primitive.sourceMeshIndex != static_cast<std::uint32_t>(node.mesh)) continue;
+            ImportedDraw draw;
+            draw.object = objects[nodeIndex];
+            draw.cpuMesh = primitive.mesh;
+            if (primitive.materialIndex >= 0 &&
+                static_cast<std::size_t>(primitive.materialIndex) < asset.materials.size()) {
+                const meshy::PbrMaterial& material =
+                    asset.materials[static_cast<std::size_t>(primitive.materialIndex)].pbr;
+                draw.baseColor = {material.baseColor.x, material.baseColor.y,
+                                  material.baseColor.z, material.alpha};
+                draw.metallic = material.metallic;
+                draw.roughness = material.roughness;
+                draw.emissive = material.emissive;
+            } else {
+                draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
+            }
+            draw.handle = renderer.createMesh(draw.cpuMesh);
+            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            importedDraws.push_back(std::move(draw));
+            ++createdMeshes;
+        }
+    }
+
+    if (createdMeshes == 0) {
+        for (const meshy::GltfPrimitive& primitive : asset.primitives) {
+            meshy::GameObject& object = scene.createObject("Imported mesh");
+            ImportedDraw draw;
+            draw.object = &object;
+            draw.cpuMesh = primitive.mesh;
+            draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
+            if (primitive.materialIndex >= 0 &&
+                static_cast<std::size_t>(primitive.materialIndex) < asset.materials.size()) {
+                const meshy::PbrMaterial& material =
+                    asset.materials[static_cast<std::size_t>(primitive.materialIndex)].pbr;
+                draw.baseColor = {material.baseColor.x, material.baseColor.y,
+                                  material.baseColor.z, material.alpha};
+                draw.metallic = material.metallic;
+                draw.roughness = material.roughness;
+                draw.emissive = material.emissive;
+            }
+            draw.handle = renderer.createMesh(draw.cpuMesh);
+            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            importedDraws.push_back(std::move(draw));
+            ++createdMeshes;
+        }
+    }
+
+    if (!objects.empty() && editor) editor->select(objects.front());
+    scene.synchronizeEcs();
+    const std::string result = "Imported " + std::to_string(asset.nodes.size()) +
+        " nodes and " + std::to_string(createdMeshes) + " mesh primitives";
+    return env->NewStringUTF(result.c_str());
 }
