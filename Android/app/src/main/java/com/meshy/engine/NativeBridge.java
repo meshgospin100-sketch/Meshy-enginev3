@@ -14,6 +14,11 @@ public final class NativeBridge {
 
     public static native void nativeAddCube();
     public static native void nativeCreateTerrain();
+    public static native void nativeRoadBegin();
+    public static native void nativeRoadCancel();
+    public static native void nativeRoadSetStyle(int kind, int structure);
+    public static native boolean nativeRoadAddPoint(float screenX, float screenY, int width, int height);
+    public static native String nativeRoadFinish();
     public static native boolean nativeTerrainBrush(int brush, float x, float z, float radius, float strength, float flattenHeight);
     public static native boolean nativeTerrainStroke(int brush, float screenX, float screenY, int width, int height, int phase, float radiusWorld, float strength);
     public static native String nativeImportGlb(String absolutePath);
