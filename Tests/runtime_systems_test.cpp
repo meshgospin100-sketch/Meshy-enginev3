@@ -16,16 +16,16 @@ void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
     bytes.push_back(static_cast<std::uint8_t>(value >> 24U));
 }
 
+int scriptCreated=0;
+int scriptUpdated=0;
+int scriptDestroyed=0;
 struct MoveScript final : ScriptBehaviour {
-    int created = 0;
-    int updated = 0;
-    int destroyed = 0;
-    void onCreate(GameObject&) override { ++created; }
+    void onCreate(GameObject&) override { ++scriptCreated; }
     void onUpdate(GameObject& object, float dt) override {
-        ++updated;
+        ++scriptUpdated;
         object.transform().setPosition(object.transform().position()+Vec3{dt,0,0});
     }
-    void onDestroy(GameObject&) override { ++destroyed; }
+    void onDestroy(GameObject&) override { ++scriptDestroyed; }
 };
 }
 
@@ -129,13 +129,12 @@ int main() {
     // Native behaviour lifecycle and scene ownership checks.
     ScriptRuntime scripts;
     auto script=std::make_unique<MoveScript>();
-    MoveScript* scriptView=script.get();
     assert(scripts.attach(scene,object.entity(),std::move(script)));
     scripts.update(scene,0.25f);
-    assert(scriptView->created==1 && scriptView->updated==1);
+    assert(scriptCreated==1 && scriptUpdated==1);
     assert(std::abs(object.transform().position().x-3.25f)<0.001f);
     assert(scripts.detach(scene,object.entity()));
-    assert(scriptView->destroyed==1);
+    assert(scriptDestroyed==1);
 
     // Deterministic PCM mixing (mono to stereo).
     auto audio=std::make_shared<AudioClip>();
