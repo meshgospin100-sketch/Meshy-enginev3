@@ -114,8 +114,12 @@ int main() {
     bodyDesc.position={4,0,0};
     const BodyHandle second=physics.createBody(bodyDesc);
     DistanceJoint joint{first,second,2.0f,0.8f,0.0f};
-    assert(solveDistanceJoint(physics,joint,1.0f/60.0f));
-    assert(length(physics.body(second)->position-physics.body(first)->position)<2.5f);
+    ConstraintSolver constraints;
+    const JointHandle jointHandle=constraints.addDistanceJoint(joint);
+    assert(jointHandle && constraints.size()==1);
+    assert(constraints.solve(physics,1.0f/60.0f,8));
+    assert(length(physics.body(second)->position-physics.body(first)->position)<2.01f);
+    assert(constraints.remove(jointHandle) && constraints.size()==0);
     const SweepHit hit=sweepAabb({{-0.5f,-0.5f,-0.5f},{0.5f,0.5f,0.5f}},
                                   {10,0,0},{{4.5f,-0.5f,-0.5f},{5.5f,0.5f,0.5f}});
     assert(hit.hit && std::abs(hit.fraction-0.4f)<0.001f && hit.normal.x<0.0f);
