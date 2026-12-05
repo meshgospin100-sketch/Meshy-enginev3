@@ -54,7 +54,9 @@ public:
     GameObject(const GameObject&) = delete;
     GameObject& operator=(const GameObject&) = delete;
 
-    const std::string& name() const { return name_; }\n    bool active() const { return active_; }\n    void setActive(bool active) { active_ = active; }
+    const std::string& name() const { return name_; }
+    bool active() const { return active_; }
+    void setActive(bool active) { active_ = active; }\n    bool active() const { return active_; }\n    void setActive(bool active) { active_ = active; }
     void setName(std::string name) { name_ = std::move(name); }
 
     Entity entity() const { return entity_; }
@@ -71,6 +73,7 @@ private:
     Entity entity_{};
     std::string name_;
     Transform transform_;
+    bool active_ = true;
 };
 
 } // namespace meshy
