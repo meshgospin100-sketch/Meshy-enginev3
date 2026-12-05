@@ -864,6 +864,7 @@ Java_com_meshy_engine_NativeBridge_nativeBindScriptEvent(
     if (!gameplayScripts.bindEvent(engine.application().scene(),
             editor->selected()->entity(), eventName, std::move(compiled), &error))
         return env->NewStringUTF(error.c_str());
+    playing = true;
     return env->NewStringUTF(("Event '" + eventName + "' compiled and bound").c_str());
 }
 
