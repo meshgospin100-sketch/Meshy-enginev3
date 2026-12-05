@@ -83,7 +83,9 @@ RoadId RoadNetwork::addRoad(const RoadSpline& spline,const RoadSettings& setting
     RoadSegment segment; segment.id=nextRoadId_++; segment.spline=spline; segment.settings=settings;
     segment.startNode=findOrCreateNode(spline.evaluate(0)); segment.endNode=findOrCreateNode(spline.evaluate(1));
     const RoadId id=segment.id; roads_.emplace(id,std::move(segment));
-    rebuildConnections(); return id;
+    rebuildConnections();
+    for(const auto& entry:roads_) rebuild(entry.first,2.0f);
+    return id;
 }
 bool RoadNetwork::removeRoad(RoadId id) {
     if(roads_.erase(id)==0) return false;
@@ -118,6 +120,7 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
         if(terrain && r->settings.structure==RoadStructure::Ground) p.y=terrain(p.x,p.z)+r->settings.elevation+0.04f;
     }
     r->surface={}; r->markings={}; r->sidewalks={}; r->barriers={}; r->lanes.clear();
+    lanes_.erase(std::remove_if(lanes_.begin(),lanes_.end(),[&](const RoadLane& lane){return lane.road==id;}),lanes_.end());
     const float half=r->settings.width*0.5f;
     const Vec3 asphalt=r->settings.surface==RoadSurface::Concrete?Vec3{0.34f,0.35f,0.36f}:
         r->settings.surface==RoadSurface::Gravel?Vec3{0.39f,0.36f,0.30f}:
@@ -315,9 +318,8 @@ std::uint32_t TrafficSimulation::spawn(RoadNodeId start,RoadNodeId destination,f
     VehicleAgent v; v.id=nextVehicleId_++; v.currentNode=start; v.destination=destination;
     v.route=std::move(route); v.maxAcceleration=3.0f; v.speed=0; v.position=network_.nodes().at(start).position;
     if(!assignLane(v,v.route[0],v.route[1])) return 0;
-    v.id=v.id; v.vehicleLength=4.5f; v.desiredHeadway=1.5f;
-    // The first lane's speed limit is the road speed cap.
-    v.speed=0; vehicles_.push_back(std::move(v)); vehicles_.back().maxAcceleration=maxSpeed;
+    v.vehicleLength=4.5f; v.desiredHeadway=1.5f; v.maxSpeed=maxSpeed;
+    vehicles_.push_back(std::move(v));
     return vehicles_.back().id;
 }
 bool TrafficSimulation::assignLane(VehicleAgent& v,RoadNodeId from,RoadNodeId to) {
@@ -341,7 +343,7 @@ void TrafficSimulation::update(float dt) {
         if(!lane||lane->centerline.size()<2) { v.active=false; continue; }
         float laneLength=0; for(std::size_t i=1;i<lane->centerline.size();++i) laneLength+=length(lane->centerline[i]-lane->centerline[i-1]);
         const float remaining=std::max(0.0f,laneLength-v.distanceOnLane);
-        float targetSpeed=std::min(v.maxAcceleration,lane->speedLimit);
+        float targetSpeed=std::min(v.maxSpeed,lane->speedLimit);
         const RoadNode& nextNode=network_.nodes().at(lane->endNode);
         if(nextNode.trafficSignal&&nextNode.signal!=TrafficSignal::Green) targetSpeed=std::min(targetSpeed,std::sqrt(std::max(0.0f,2.0f*v.comfortableBrake*std::max(0.0f,remaining-2.0f))));
         float nearestGap=std::numeric_limits<float>::max();
