@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private Button playButton;
     private boolean playing;
     private boolean terrainSculpting;
+    private boolean roadEditing;
     private int activeTerrainBrush;
     private float terrainBrushRadius = 3.0f;
     private float terrainBrushStrength = 0.18f;
@@ -93,6 +94,7 @@ public final class MainActivity extends Activity {
         addButton(actions, "Fire Event", this::showFireScriptEventDialog);
         addButton(actions, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
         addButton(actions, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
+        addButton(actions, "Road", this::startRoadDrawing);
         addButton(actions, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
         addButton(actions, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
         actionScroll.addView(actions);
@@ -176,6 +178,18 @@ public final class MainActivity extends Activity {
         addButton(toolsPanel, "Strength -", () -> terrainBrushStrength = Math.max(0.02f, terrainBrushStrength - 0.02f));
         addButton(toolsPanel, "Strength +", () -> terrainBrushStrength = Math.min(1.0f, terrainBrushStrength + 0.02f));
         addButton(toolsPanel, "Exit Sculpt", () -> terrainSculpting = false);
+        addSectionLabel(toolsPanel, "ROAD NETWORK BUILDER");
+        addButton(toolsPanel, "Start Road", this::startRoadDrawing);
+        addButton(toolsPanel, "Finish Road", this::finishRoadDrawing);
+        addButton(toolsPanel, "Cancel Road", () -> { roadEditing = false; queueNative(NativeBridge::nativeRoadCancel, false); });
+        addButton(toolsPanel, "Local Road", () -> setRoadStyle(0, 0));
+        addButton(toolsPanel, "Arterial Road", () -> setRoadStyle(1, 0));
+        addButton(toolsPanel, "Highway", () -> setRoadStyle(2, 0));
+        addButton(toolsPanel, "Alley", () -> setRoadStyle(3, 0));
+        addButton(toolsPanel, "Pedestrian Path", () -> setRoadStyle(4, 0));
+        addButton(toolsPanel, "Bridge Structure", () -> setRoadStyle(-1, 1));
+        addButton(toolsPanel, "Tunnel Structure", () -> setRoadStyle(-1, 2));
+        addButton(toolsPanel, "Ground Structure", () -> setRoadStyle(-1, 0));
         toolsScroll.addView(toolsPanel);
         FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(
                 dp(204), ViewGroup.LayoutParams.MATCH_PARENT,
@@ -394,6 +408,28 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void startRoadDrawing() {
+        terrainSculpting = false;
+        roadEditing = true;
+        queueNative(NativeBridge::nativeRoadBegin, false);
+        Toast.makeText(this, "Road editor: tap the viewport to place points, then Finish Road.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void finishRoadDrawing() {
+        roadEditing = false;
+        if (engineView == null) return;
+        engineView.queueEvent(() -> {
+            final String result = NativeBridge.nativeRoadFinish();
+            mainHandler.post(() -> Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show());
+        });
+    }
+
+    private void setRoadStyle(int kind, int structure) {
+        queueNative(() -> NativeBridge.nativeRoadSetStyle(kind, structure), false);
+        Toast.makeText(this, "Road style updated", Toast.LENGTH_SHORT).show();
+    }
+
     private void terrainBrush(int brush) {
         activeTerrainBrush = brush;
         terrainSculpting = true;
@@ -565,6 +601,11 @@ public final class MainActivity extends Activity {
             if (action == MotionEvent.ACTION_DOWN) {
                 downX = lastX = event.getX();
                 downY = lastY = event.getY();
+                if (roadEditing) {
+                    moved = false;
+                    multiTouch = false;
+                    return true;
+                }
                 if (terrainSculpting) {
                     final float sx = event.getX(), sy = event.getY();
                     final int vw = getWidth(), vh = getHeight();
@@ -591,6 +632,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (roadEditing) { moved = true; multiTouch = true; return true; }
                 if (terrainSculpting) {
                     queueEvent(() -> NativeBridge.nativeTerrainStroke(activeTerrainBrush,
                             0, 0, 1, 1, 2, terrainBrushRadius, terrainBrushStrength));
@@ -607,6 +649,12 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_MOVE) {
+                if (roadEditing) {
+                    float x = event.getX(), y = event.getY();
+                    if (Math.abs(x-downX) + Math.abs(y-downY) > touchSlop) moved = true;
+                    lastX = x; lastY = y;
+                    return true;
+                }
                 if (event.getPointerCount() >= 2) {
                     multiTouch = true;
                     float cx = (event.getX(0) + event.getX(1)) * 0.5f;
@@ -656,6 +704,19 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
+                if (roadEditing) {
+                    if (!moved && !multiTouch) {
+                        final float sx = event.getX(), sy = event.getY();
+                        final int vw = getWidth(), vh = getHeight();
+                        queueEvent(() -> {
+                            final boolean added = NativeBridge.nativeRoadAddPoint(sx, sy, vw, vh);
+                            post(() -> Toast.makeText(MainActivity.this,
+                                    added ? "Road point added" : "No road point: tap the ground or terrain",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    }
+                    return true;
+                }
                 if (terrainSculpting && !multiTouch) {
                     final float sx = event.getX(), sy = event.getY();
                     final int vw = getWidth(), vh = getHeight();
