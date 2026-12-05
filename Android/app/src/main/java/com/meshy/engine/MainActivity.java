@@ -16,12 +16,11 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.function.Consumer;
-
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public final class MainActivity extends Activity {
+    private interface SelectionCallback { void onSelected(String name); }
     private EngineView engineView;
     private TextView selectedObject;
     private LinearLayout toolsPanel;
@@ -199,9 +198,9 @@ public final class MainActivity extends Activity {
     }
 
     private static final class EngineView extends GLSurfaceView {
-        private final Consumer<String> selectionCallback;
+        private final SelectionCallback selectionCallback;
 
-        EngineView(Context context, Consumer<String> selectionCallback) {
+        EngineView(Context context, SelectionCallback selectionCallback) {
             super(context);
             this.selectionCallback = selectionCallback;
             setEGLContextClientVersion(2);
@@ -220,7 +219,7 @@ public final class MainActivity extends Activity {
                 queueEvent(() -> {
                     NativeBridge.nativeTouch(x, y, width, height);
                     final String name = NativeBridge.nativeSelectedName();
-                    post(() -> selectionCallback.accept(name));
+                    post(() -> selectionCallback.onSelected(name));
                 });
             }
             return true;
