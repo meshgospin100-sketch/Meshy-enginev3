@@ -96,7 +96,7 @@ void WorldPartition::unloadAll() {
 
 std::uint64_t WorldPartition::actorId(Entity entity) {
     if (!entity) return 0;
-    return (static_cast<std::uint64_t>(entity.generation) << 32U) | entity.index;
+    return ((static_cast<std::uint64_t>(entity.generation) << 32U) | entity.index) + 1U;
 }
 Entity WorldPartition::entityFromActorId(std::uint64_t id) {
     if (id == 0) return {};
