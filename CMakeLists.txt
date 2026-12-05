@@ -24,6 +24,7 @@ add_library(meshy_engine STATIC
     Engine/Platform/Android/AndroidPlatform.cpp
     Engine/Platform/Android/AndroidAudioOutput.cpp
     Editor/Editor.cpp
+    Editor/TransformGizmo.cpp
 )
 target_include_directories(meshy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(meshy_engine PRIVATE -Wall -Wextra -Wpedantic)
@@ -76,7 +77,11 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(gltf_importer_test PRIVATE meshy_engine)
     add_test(NAME gltf_importer_test COMMAND gltf_importer_test)
 
-    add_executable(transform_gizmo_test Tests/transform_gizmo_test.cpp)\n    target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)\n    add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)\n\n    add_executable(world_partition_test Tests/world_partition_test.cpp)
+    add_executable(transform_gizmo_test Tests/transform_gizmo_test.cpp)\n    target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)\n    add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)\n\n    add_executable(transform_gizmo_test Tests/transform_gizmo_test.cpp)
+    target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)
+    add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)
+
+    add_executable(world_partition_test Tests/world_partition_test.cpp)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
 
@@ -95,6 +100,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         obj_importer_test
         runtime_systems_test
         gltf_importer_test
+        transform_gizmo_test
         world_partition_test
         world_partition_scene_test
     )
