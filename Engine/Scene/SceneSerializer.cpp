@@ -1,15 +1,18 @@
 #include "Engine/Scene/SceneSerializer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <vector>
 #include <utility>
 
 #include "Engine/Scene/Scene.h"
+#include "Engine/ECS/Component.h"
 
 namespace meshy {
 namespace {
@@ -20,6 +23,8 @@ struct SerializedObject {
     Vec3 rotation;
     Vec3 scale;
     std::int64_t parentIndex = -1;
+    bool hasScript = false;
+    ScriptComponent script;
 };
 
 bool fail(std::string* error, const std::string& message) {
@@ -31,6 +36,16 @@ bool finite(Vec3 value) {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 }
 
+bool validScriptData(const ScriptComponent& script) {
+    if (script.updateSource.size() > 1024U * 1024U ||
+        script.eventSources.size() > 256U) return false;
+    for (const auto& event : script.eventSources) {
+        if (event.first.empty() || event.first.size() > 96U ||
+            event.second.size() > 1024U * 1024U) return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool SceneSerializer::save(const Scene& scene, const std::string& filePath,
@@ -39,7 +54,7 @@ bool SceneSerializer::save(const Scene& scene, const std::string& filePath,
     if (!output) return fail(error, "Could not open scene file for writing");
 
     const auto& objects = scene.objects();
-    output << "MESHY_SCENE 1\n";
+    output << "MESHY_SCENE 2\n";
     output << objects.size() << '\n';
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
 
@@ -64,6 +79,24 @@ bool SceneSerializer::save(const Scene& scene, const std::string& filePath,
                << r.x << ' ' << r.y << ' ' << r.z << ' '
                << s.x << ' ' << s.y << ' ' << s.z << ' '
                << parentIndex << '\n';
+
+        const ScriptComponent* script =
+            scene.registry().tryGet<ScriptComponent>(object->entity());
+        if (!script || (script->updateSource.empty() && script->eventSources.empty() &&
+                        script->enabled)) {
+            output << "0\n";
+            continue;
+        }
+        if (!validScriptData(*script))
+            return fail(error, "Script data exceeds scene serialization limits");
+        output << "1 " << (script->enabled ? 1 : 0) << ' '
+               << std::quoted(script->updateSource) << ' '
+               << script->eventSources.size() << '\n';
+        std::map<std::string, std::string> orderedEvents(
+            script->eventSources.begin(), script->eventSources.end());
+        for (const auto& event : orderedEvents)
+            output << std::quoted(event.first) << ' '
+                   << std::quoted(event.second) << '\n';
     }
 
     if (!output.good()) return fail(error, "An error occurred while writing the scene file");
@@ -79,7 +112,8 @@ bool SceneSerializer::load(Scene& scene, const std::string& filePath,
     std::string magic;
     unsigned version = 0;
     std::size_t count = 0;
-    if (!(input >> magic >> version) || magic != "MESHY_SCENE" || version != 1) {
+    if (!(input >> magic >> version) || magic != "MESHY_SCENE" ||
+        (version != 1 && version != 2)) {
         return fail(error, "Unsupported or invalid Meshy scene header");
     }
     if (!(input >> count) || count > 100000) {
@@ -104,6 +138,33 @@ bool SceneSerializer::load(Scene& scene, const std::string& filePath,
             object.parentIndex >= static_cast<std::int64_t>(count) ||
             object.parentIndex == static_cast<std::int64_t>(i)) {
             return fail(error, "Scene contains an invalid parent index");
+        }
+
+        if (version >= 2) {
+            int hasScript = 0;
+            if (!(input >> hasScript) || (hasScript != 0 && hasScript != 1))
+                return fail(error, "Scene contains an invalid script component marker");
+            object.hasScript = hasScript == 1;
+            if (object.hasScript) {
+                int enabled = 0;
+                std::size_t eventCount = 0;
+                if (!(input >> enabled >> std::quoted(object.script.updateSource) >> eventCount) ||
+                    (enabled != 0 && enabled != 1) || eventCount > 256U ||
+                    object.script.updateSource.size() > 1024U * 1024U) {
+                    return fail(error, "Scene contains invalid script component data");
+                }
+                object.script.enabled = enabled == 1;
+                for (std::size_t eventIndex = 0; eventIndex < eventCount; ++eventIndex) {
+                    std::string eventName;
+                    std::string eventSource;
+                    if (!(input >> std::quoted(eventName) >> std::quoted(eventSource)) ||
+                        eventName.empty() || eventName.size() > 96U ||
+                        eventSource.size() > 1024U * 1024U ||
+                        !object.script.eventSources.emplace(eventName, eventSource).second) {
+                        return fail(error, "Scene contains an invalid or duplicate script event");
+                    }
+                }
+            }
         }
         parsed.push_back(std::move(object));
     }
@@ -136,6 +197,8 @@ bool SceneSerializer::load(Scene& scene, const std::string& filePath,
         object.transform().setPosition(source.position);
         object.transform().setRotation(source.rotation);
         object.transform().setScale(source.scale);
+        if (source.hasScript)
+            scene.registry().emplace<ScriptComponent>(object.entity(), source.script);
         created.push_back(&object);
     }
 
