@@ -132,7 +132,7 @@ int main() {
     assert(terrain.create(3,3,1.0f));
     assert(terrain.applyBrush(TerrainBrush::Raise,1,1,1,1));
     assert(std::abs(terrain.heightAt(1,1)-1.0f)<0.001f);
-    assert(terrain.applyBrush(TerrainBrush::Raise,0,0,2,0.5f));
+    assert(terrain.applyBrush(TerrainBrush::Raise,0,0,2.5f,0.5f));
     assert(terrain.heightAt(0,0)>0.0f && terrain.heightAt(2,0)>0.0f);
     const float raisedCorner=terrain.heightAt(0,0);
     assert(terrain.applyBrush(TerrainBrush::Lower,0,0,1,0.25f));
