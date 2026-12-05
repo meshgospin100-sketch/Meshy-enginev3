@@ -1,1 +1,3 @@
-Temporary permission test: this file is not being replaced because the connected integration has not yet confirmed write access.
+# Meshy Engine V3
+
+The working native C++ engine implementation, build instructions, and current feature boundaries are documented in the project README.
