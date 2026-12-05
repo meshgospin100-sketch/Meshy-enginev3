@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "Engine/Math/Math.h"
 #include "Engine/Physics/PhysicsWorld.h"
@@ -309,9 +310,31 @@ public:
     bool dispatchEvent(Scene& scene, const std::string& eventName,
                        float deltaSeconds = 0.0f,
                        std::string* error = nullptr);
+    bool dispatchEventForEntity(Scene& scene, Entity entity,
+                                const std::string& eventName,
+                                float deltaSeconds = 0.0f,
+                                std::string* error = nullptr);
+    void dispatchPhysicsEvents(Scene& scene, const PhysicsWorld& physics,
+                               float deltaSeconds = 0.0f);
     void clear();
     std::size_t size() const { return entries_.size(); }
 private:
+    struct ContactPairKey {
+        std::uint64_t first = 0;
+        std::uint64_t second = 0;
+        bool operator==(const ContactPairKey& other) const {
+            return first == other.first && second == other.second;
+        }
+    };
+    struct ContactPairHash {
+        std::size_t operator()(const ContactPairKey& key) const {
+            const std::uint64_t mixed = key.first ^
+                (key.second + 0x9e3779b97f4a7c15ULL +
+                 (key.first << 6U) + (key.first >> 2U));
+            return static_cast<std::size_t>(mixed);
+        }
+    };
+    std::unordered_set<ContactPairKey, ContactPairHash> previousContacts_;
     struct EventEntry {
         ScriptProgram program;
         ScriptInstance instance;
