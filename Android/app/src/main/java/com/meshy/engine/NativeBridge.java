@@ -11,4 +11,14 @@ public final class NativeBridge {
     public static native void nativeResize(int width, int height);
     public static native void nativeRender();
     public static native void nativeShutdown();
+
+    public static native void nativeAddCube();
+    public static native void nativeSelectNext();
+    public static native String nativeSelectedName();
+    public static native void nativeMoveSelected(float x, float y, float z);
+    public static native void nativeRotateSelected(float x, float y, float z);
+    public static native void nativeScaleSelected(float x, float y, float z);
+    public static native void nativeUndo();
+    public static native void nativeRedo();
+    public static native void nativeSetPlaying(boolean playing);
 }
