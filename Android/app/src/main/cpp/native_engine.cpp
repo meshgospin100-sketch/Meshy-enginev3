@@ -181,7 +181,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         }
     }
 
-    renderer.beginFrame(0.055f, 0.075f, 0.105f, 1.0f);
+    renderer.beginFrame(0.105f, 0.135f, 0.180f, 1.0f);
     for (const auto& object : engine.application().scene().objects()) {
         if (!object || object.get() == terrainObject) continue;
         const bool selected = editor && editor->selected() == object.get();
@@ -190,7 +190,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         if (imported != importedDraws.end()) continue;
         const meshy::Color tint = selected
             ? meshy::Color{1.0f, 0.72f, 0.22f, 1.0f}
-            : meshy::Color{0.62f, 0.70f, 0.82f, 1.0f};
+            : meshy::Color{0.78f, 0.84f, 0.94f, 1.0f};
         renderer.drawMeshPbr(cubeMesh, camera.viewProjection(),
                              object->transform().worldMatrix(), camera.position(),
                              tint, 0.12f, 0.48f);
@@ -341,6 +341,41 @@ Java_com_meshy_engine_NativeBridge_nativeSetPlaying(JNIEnv*, jclass, jboolean va
     }
 }
 
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeCameraGesture(
+    JNIEnv*, jclass, jfloat orbitX, jfloat orbitY,
+    jfloat panX, jfloat panY, jfloat zoomDelta) {
+    if (!ready) return;
+
+    meshy::Vec3 offset = camera.position() - camera.target();
+    float radius = meshy::length(offset);
+    if (!std::isfinite(radius) || radius < 0.05f) radius = 0.05f;
+
+    float yaw = std::atan2(offset.x, offset.z);
+    float pitch = std::asin(std::clamp(offset.y / radius, -1.0f, 1.0f));
+    yaw -= orbitX * 6.28318530718f;
+    pitch = std::clamp(pitch - orbitY * 4.0f, -1.48f, 1.48f);
+    radius = std::clamp(radius * std::exp(-zoomDelta), 0.35f, 250.0f);
+
+    const float cp = std::cos(pitch);
+    offset = {
+        std::sin(yaw) * cp * radius,
+        std::sin(pitch) * radius,
+        std::cos(yaw) * cp * radius
+    };
+
+    meshy::Vec3 right = meshy::normalized(meshy::cross(
+        meshy::normalized(-offset), meshy::Vec3{0.0f, 1.0f, 0.0f}));
+    meshy::Vec3 up = meshy::normalized(meshy::cross(right,
+        meshy::normalized(-offset)));
+    const float panScale = radius * 2.0f;
+    const meshy::Vec3 pan = right * (-panX * panScale) +
+                            up * (panY * panScale);
+    const meshy::Vec3 target = camera.target() + pan;
+    camera.setTarget(target);
+    camera.setPosition(target + offset);
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeTouch(
