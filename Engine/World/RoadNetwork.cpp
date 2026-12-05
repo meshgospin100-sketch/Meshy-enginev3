@@ -57,8 +57,11 @@ std::vector<Vec3> RoadSpline::sample(float spacing) const {
     std::vector<Vec3> result;
     if(!valid()||!(spacing>0.0f)) return result;
     const std::size_t segments=closed?controlPoints.size():controlPoints.size()-1;
-    const std::size_t count=std::max<std::size_t>(segments*2,
-        static_cast<std::size_t>(std::ceil(segments*8.0f/std::max(spacing,0.25f))));
+    float controlLength=0.0f;
+    for(std::size_t i=1;i<controlPoints.size();++i) controlLength+=length(controlPoints[i]-controlPoints[i-1]);
+    if(closed) controlLength+=length(controlPoints.front()-controlPoints.back());
+    const std::size_t count=std::max<std::size_t>(segments*8,
+        static_cast<std::size_t>(std::ceil(controlLength/std::max(spacing,0.25f))));
     result.reserve(count+1);
     Vec3 previous=evaluate(0.0f); result.push_back(previous);
     for(std::size_t i=1;i<=count;++i) {
@@ -139,7 +142,7 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
     float distanceAlong=0.0f;
     for(std::size_t i=1;i<left.size();++i) {
         const float segmentLength=length(r->sampledCenterline[i]-r->sampledCenterline[i-1]);
-        addQuad(r->surface,left[i-1],right[i-1],right[i],left[i],asphalt,0,distanceAlong+r->settings.width,0,segmentLength);
+        addQuad(r->surface,left[i-1],left[i],right[i],right[i-1],asphalt,0,distanceAlong+r->settings.width,0,segmentLength);
         distanceAlong+=segmentLength;
         if(r->settings.sidewalks) {
             const float sw=r->settings.sidewalkWidth;
@@ -229,7 +232,7 @@ void RoadNetwork::rebuildIntersectionGeometry(RoadNodeId id) {
         const Vec3 p=center+Vec3{std::cos(angle)*radius,0,std::sin(angle)*radius};
         node.intersectionSurface.vertices.push_back({p,{0,1,0},{0.5f+0.5f*std::cos(angle),0.5f+0.5f*std::sin(angle)},{0.13f,0.14f,0.15f}});
     }
-    for(int i=0;i<slices;++i) node.intersectionSurface.indices.insert(node.intersectionSurface.indices.end(),{0U,static_cast<std::uint32_t>(i+1),static_cast<std::uint32_t>((i+1)%slices+1)});
+    for(int i=0;i<slices;++i) node.intersectionSurface.indices.insert(node.intersectionSurface.indices.end(),{0U,static_cast<std::uint32_t>((i+1)%slices+1),static_cast<std::uint32_t>(i+1)});
 }
 bool RoadNetwork::rebuildAll(float spacing,TerrainSampler terrain,std::string* error) {
     for(const auto& pair:roads_) if(!rebuild(pair.first,spacing,terrain,error)) return false;
@@ -269,6 +272,10 @@ std::vector<RoadNodeId> RoadNetwork::findRoute(RoadNodeId start,RoadNodeId goal)
         for(RoadId rid:node.connectedRoads) {
             const auto& r=roads_.at(rid);
             RoadNodeId next=r.startNode==current.second?r.endNode:r.startNode;
+            const bool drivable=std::any_of(r.lanes.begin(),r.lanes.end(),[&](const RoadLane& lane) {
+                return lane.startNode==current.second && lane.endNode==next;
+            });
+            if(!drivable) continue;
             const float edge=length(r.spline.evaluate(1)-r.spline.evaluate(0));
             const float candidate=current.first+std::max(edge,0.01f);
             if(!cost.count(next)||candidate<cost[next]) {
