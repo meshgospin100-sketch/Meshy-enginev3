@@ -2,6 +2,7 @@
 #include <chrono>
 
 #include "Engine/Core/Engine.h"
+#include "Engine/Platform/Android/AndroidAudioOutput.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Mesh.h"
 #include "Engine/Renderer/Renderer.h"
@@ -9,6 +10,8 @@
 
 namespace {
 meshy::Engine engine;
+meshy::AudioEngine audioEngine;
+meshy::AndroidAudioOutput audioOutput(audioEngine);
 meshy::Renderer renderer;
 meshy::Camera camera;
 meshy::MeshHandle cubeMesh{};
@@ -27,6 +30,8 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     ready = false;
 
     if (!engine.initialize() || !renderer.initialize()) return;
+    // The mixer is silent until gameplay queues a PCM clip.
+    audioOutput.initialize();
 
     cubeMesh = renderer.createMesh(meshy::makeCubeMesh(1.5f));
     if (!cubeMesh) {
@@ -84,6 +89,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     ready = false;
+    audioOutput.shutdown();
     cubeObject = nullptr;
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
     cubeMesh = {};
