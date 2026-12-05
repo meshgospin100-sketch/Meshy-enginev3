@@ -344,6 +344,7 @@ private:
         Entity entity{};
         ScriptProgram updateProgram;
         ScriptInstance updateInstance;
+        bool started = false;
         std::unordered_map<std::string, EventEntry> events;
     };
     ScriptVm vm_;
