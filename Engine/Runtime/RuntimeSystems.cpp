@@ -545,19 +545,27 @@ bool TerrainHeightfield::applyBrush(TerrainBrush brush, float centerX, float cen
                 heights_[index] += (flattenHeight-heights_[index])*
                                    saturate(std::abs(strength)*falloff);
             } else {
-                float sum = 0.0f;
-                unsigned count = 0;
-                for (int oz=-1; oz<=1; ++oz) for (int ox=-1; ox<=1; ++ox) {
-                    const int sx=static_cast<int>(x)+ox, sz=static_cast<int>(z)+oz;
-                    if (sx<0 || sz<0 || sx>=static_cast<int>(width_) ||
-                        sz>=static_cast<int>(height_)) continue;
-                    sum += original[static_cast<std::size_t>(sz)*width_+
-                                    static_cast<std::size_t>(sx)];
-                    ++count;
+                // A wider Gaussian-weighted neighbourhood removes spikes while
+                // preserving broad terrain forms better than a 3x3 box average.
+                float weightedSum = 0.0f;
+                float totalWeight = 0.0f;
+                for (int oz=-2; oz<=2; ++oz) {
+                    for (int ox=-2; ox<=2; ++ox) {
+                        const int sx=static_cast<int>(x)+ox;
+                        const int sz=static_cast<int>(z)+oz;
+                        if (sx<0 || sz<0 || sx>=static_cast<int>(width_) ||
+                            sz>=static_cast<int>(height_)) continue;
+                        const float weight = (ox == 0 ? 2.0f : 1.0f) *
+                                             (oz == 0 ? 2.0f : 1.0f);
+                        weightedSum += original[static_cast<std::size_t>(sz)*width_+
+                                                static_cast<std::size_t>(sx)] * weight;
+                        totalWeight += weight;
+                    }
                 }
-                const float average = count ? sum/static_cast<float>(count) : original[index];
-                heights_[index] += (average-original[index])*
-                                   saturate(std::abs(strength)*falloff);
+                const float average = totalWeight > 0.0f
+                    ? weightedSum / totalWeight : original[index];
+                const float blend = saturate(std::abs(strength) * falloff);
+                heights_[index] = original[index] + (average-original[index])*blend;
             }
         }
     }
