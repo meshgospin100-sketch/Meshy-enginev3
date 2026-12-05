@@ -42,8 +42,18 @@ struct ImportedDraw {
     float metallic = 0.0f;
     float roughness = 1.0f;
     meshy::Vec3 emissive{};
+    std::vector<meshy::SkinInfluence> skin;
+    std::vector<meshy::MorphTarget> morphTargets;
+    std::vector<float> morphWeights;
+    std::int32_t skinIndex = -1;
+    meshy::MeshData baseMesh;
+    meshy::TextureHandle baseColorTexture{};
 };
 std::vector<ImportedDraw> importedDraws;
+meshy::GltfAsset importedAsset;
+meshy::Skeleton bindPoseSkeleton;
+meshy::AnimationPlayer importedAnimation;
+std::vector<meshy::GameObject*> importedNodes;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -52,7 +62,10 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     // Recreate GPU objects against the newly current context.
     if (renderer.isInitialized()) renderer.shutdown();
     cubeMesh = {};
-    for (ImportedDraw& draw : importedDraws) draw.handle = {};
+    for (ImportedDraw& draw : importedDraws) {
+        draw.handle = {};
+        draw.baseColorTexture = {};
+    }
     ready = false;
 
     if (!engine.initialize() || !renderer.initialize()) return;
@@ -62,6 +75,9 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     cubeMesh = renderer.createMesh(meshy::makeCubeMesh(1.5f));
     for (ImportedDraw& draw : importedDraws) {
         draw.handle = renderer.createMesh(draw.cpuMesh);
+        if (draw.textureWidth && draw.textureHeight && !draw.texturePixels.empty())
+            draw.baseColorTexture = renderer.createTexture2D(
+                draw.textureWidth, draw.textureHeight, draw.texturePixels);
     }
     if (!cubeMesh) {
         renderer.shutdown();
@@ -107,6 +123,36 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         cubeObject->transform().setRotation({
             18.0f, elapsedSeconds * 32.0f, elapsedSeconds * 11.0f
         });
+        if (!importedAsset.animations.empty() && importedAnimation.playing()) {
+            importedAnimation.update(frameDelta, importedAsset.skeleton);
+            for (std::size_t i = 0; i < importedNodes.size() &&
+                                    i < importedAsset.skeleton.bones.size(); ++i) {
+                const meshy::Bone& bone = importedAsset.skeleton.bones[i];
+                importedNodes[i]->transform().setPosition(bone.translation);
+                importedNodes[i]->transform().setRotation(bone.rotation);
+                importedNodes[i]->transform().setScale(bone.scale);
+            }
+        }
+        for (ImportedDraw& draw : importedDraws) {
+            draw.cpuMesh = draw.baseMesh;
+            if (!draw.morphTargets.empty()) {
+                std::string deformationError;
+                if (!meshy::applyMorphTargets(draw.cpuMesh.vertices,
+                        draw.morphTargets, draw.morphWeights, &deformationError)) continue;
+            }
+            if (draw.skinIndex >= 0 && !draw.skin.empty()) {
+                std::vector<meshy::Mat4> palette;
+                std::string deformationError;
+                if (importedAsset.buildSkinPalette(
+                        static_cast<std::size_t>(draw.skinIndex), palette, &deformationError) &&
+                    meshy::applySkinning(draw.cpuMesh.vertices, draw.skin, palette,
+                                         &deformationError)) {
+                    renderer.updateMesh(draw.handle, draw.cpuMesh);
+                }
+            } else if (!draw.morphTargets.empty()) {
+                renderer.updateMesh(draw.handle, draw.cpuMesh);
+            }
+        }
     }
 
     renderer.beginFrame(0.055f, 0.075f, 0.105f, 1.0f);
@@ -133,7 +179,8 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         }
         renderer.drawMeshPbr(draw.handle, camera.viewProjection(),
                              draw.object->transform().worldMatrix(), camera.position(),
-                             tint, draw.metallic, draw.roughness, {}, draw.emissive);
+                             tint, draw.metallic, draw.roughness,
+                             draw.baseColorTexture, draw.emissive);
     }
 }
 
@@ -151,6 +198,10 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
         if (draw.handle) renderer.destroyMesh(draw.handle);
     }
     importedDraws.clear();
+    importedNodes.clear();
+    importedAsset = {};
+    bindPoseSkeleton = {};
+    importedAnimation.stop();
     renderer.shutdown();
     engine.shutdown();
 }
@@ -233,6 +284,19 @@ Java_com_meshy_engine_NativeBridge_nativeRedo(JNIEnv*, jclass) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeSetPlaying(JNIEnv*, jclass, jboolean value) {
     playing = value == JNI_TRUE;
+    if (playing && !importedAsset.animations.empty()) {
+        importedAnimation.play(&importedAsset.animations.front(), true);
+    } else {
+        importedAnimation.stop();
+        importedAsset.skeleton = bindPoseSkeleton;
+        for (std::size_t i = 0; i < importedNodes.size() &&
+                                i < bindPoseSkeleton.bones.size(); ++i) {
+            const meshy::Bone& bone = bindPoseSkeleton.bones[i];
+            importedNodes[i]->transform().setPosition(bone.translation);
+            importedNodes[i]->transform().setRotation(bone.rotation);
+            importedNodes[i]->transform().setScale(bone.scale);
+        }
+    }
 }
 
 
@@ -380,6 +444,101 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
                 draw.roughness = material.roughness;
                 draw.emissive = material.emissive;
             }
+            draw.handle = renderer.createMesh(draw.cpuMesh);
+            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            importedDraws.push_back(std::move(draw));
+            ++createdMeshes;
+        }
+    }
+
+    auto& scene = engine.application().scene();
+
+    // This first on-device importer keeps one active imported model at a time.
+    for (ImportedDraw& draw : importedDraws) {
+        if (draw.handle) renderer.destroyMesh(draw.handle);
+        if (draw.baseColorTexture) renderer.destroyTexture(draw.baseColorTexture);
+    }
+    importedDraws.clear();
+    for (auto it = importedNodes.rbegin(); it != importedNodes.rend(); ++it)
+        scene.removeObject(*it);
+    importedNodes.clear();
+    importedAnimation.stop();
+
+    importedAsset = std::move(asset);
+    bindPoseSkeleton = importedAsset.skeleton;
+    std::vector<meshy::GameObject*> objects;
+    objects.reserve(importedAsset.nodes.size());
+    for (std::size_t i = 0; i < importedAsset.nodes.size(); ++i) {
+        const meshy::GltfNode& node = importedAsset.nodes[i];
+        meshy::GameObject& object = scene.createObject(node.name);
+        object.transform().setPosition(node.translation);
+        object.transform().setRotation(node.rotation);
+        object.transform().setScale(node.scale);
+        objects.push_back(&object);
+        importedNodes.push_back(&object);
+    }
+    for (std::size_t i = 0; i < importedAsset.nodes.size(); ++i) {
+        const std::int32_t parent = importedAsset.nodes[i].parent;
+        if (parent >= 0 && static_cast<std::size_t>(parent) < objects.size()) {
+            if (!objects[i]->setParent(objects[static_cast<std::size_t>(parent)])) {
+                return env->NewStringUTF("Imported node hierarchy contains an invalid parent cycle");
+            }
+        }
+    }
+
+    std::size_t createdMeshes = 0;
+    for (std::size_t nodeIndex = 0; nodeIndex < importedAsset.nodes.size(); ++nodeIndex) {
+        const meshy::GltfNode& node = importedAsset.nodes[nodeIndex];
+        if (node.mesh < 0) continue;
+        for (const meshy::GltfPrimitive& primitive : importedAsset.primitives) {
+            if (primitive.sourceMeshIndex != static_cast<std::uint32_t>(node.mesh)) continue;
+            ImportedDraw draw;
+            draw.object = objects[nodeIndex];
+            draw.cpuMesh = primitive.mesh;
+            draw.baseMesh = primitive.mesh;
+            draw.skin = primitive.skin;
+            draw.morphTargets = primitive.morphTargets;
+            draw.morphWeights.assign(draw.morphTargets.size(), 0.0f);
+            draw.skinIndex = node.skin;
+            if (primitive.materialIndex >= 0 &&
+                static_cast<std::size_t>(primitive.materialIndex) < importedAsset.materials.size()) {
+                const meshy::GltfMaterial& sourceMaterial =
+                    importedAsset.materials[static_cast<std::size_t>(primitive.materialIndex)];
+                const meshy::PbrMaterial& material = sourceMaterial.pbr;
+                draw.baseColor = {material.baseColor.x, material.baseColor.y,
+                                  material.baseColor.z, material.alpha};
+                draw.metallic = material.metallic;
+                draw.roughness = material.roughness;
+                draw.emissive = material.emissive;
+                const std::int32_t imageIndex = sourceMaterial.baseColorImage;
+                if (imageIndex >= 0 &&
+                    static_cast<std::size_t>(imageIndex) < importedAsset.images.size()) {
+                    const auto& image = importedAsset.images[static_cast<std::size_t>(imageIndex)];
+                    // Encoded image bytes are decoded by Android's BitmapFactory helper below.
+                    draw.encodedTexture = image.encodedBytes;
+                }
+            } else {
+                draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
+            }
+            draw.handle = renderer.createMesh(draw.cpuMesh);
+            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            importedDraws.push_back(std::move(draw));
+            ++createdMeshes;
+        }
+    }
+
+    if (createdMeshes == 0) {
+        for (const meshy::GltfPrimitive& primitive : importedAsset.primitives) {
+            meshy::GameObject& object = scene.createObject("Imported mesh");
+            importedNodes.push_back(&object);
+            ImportedDraw draw;
+            draw.object = &object;
+            draw.cpuMesh = primitive.mesh;
+            draw.baseMesh = primitive.mesh;
+            draw.skin = primitive.skin;
+            draw.morphTargets = primitive.morphTargets;
+            draw.morphWeights.assign(draw.morphTargets.size(), 0.0f);
+            draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
             draw.handle = renderer.createMesh(draw.cpuMesh);
             if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
             importedDraws.push_back(std::move(draw));
