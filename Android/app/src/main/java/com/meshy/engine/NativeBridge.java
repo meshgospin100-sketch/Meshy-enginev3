@@ -13,6 +13,7 @@ public final class NativeBridge {
     public static native void nativeShutdown();
 
     public static native void nativeAddCube();
+    public static native String nativeImportGlb(String absolutePath);
     public static native void nativeSelectNext();
     public static native void nativeTouch(float x, float y, int viewportWidth, int viewportHeight);
     public static native String nativeSelectedName();
