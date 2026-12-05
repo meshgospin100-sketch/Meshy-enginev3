@@ -192,6 +192,52 @@ int main() {
     assert(instance.finished);
     assert(std::abs(vmObject.transform().position().x-1.5f)<0.001f);
 
+    // Multiple entity-attached scripts and event-triggered gameplay scripts.
+    GameObject& scriptedA = scene.createObject("Scripted A");
+    GameObject& scriptedB = scene.createObject("Scripted B");
+    ScriptProgram moveA;
+    moveA.name = "Move A";
+    moveA.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,2.0f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,0.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    ScriptProgram moveB;
+    moveB.name = "Move B";
+    moveB.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,3.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,0.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    GameplayScriptSystem gameplayScripts;
+    assert(gameplayScripts.attach(scene, scriptedA.entity(), moveA));
+    assert(gameplayScripts.attach(scene, scriptedB.entity(), moveB));
+    ScriptProgram onInteract;
+    onInteract.name = "On Interact";
+    onInteract.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,4.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    assert(gameplayScripts.bindEvent(scene, scriptedB.entity(), "interact", onInteract));
+    assert(gameplayScripts.size() == 2);
+    gameplayScripts.update(scene, 1.0f / 60.0f);
+    assert(std::abs(scriptedA.transform().position().x - 2.0f) < 0.001f);
+    assert(std::abs(scriptedB.transform().position().y - 3.0f) < 0.001f);
+    assert(gameplayScripts.dispatchEvent(scene, "interact"));
+    assert(std::abs(scriptedB.transform().position().z - 4.0f) < 0.001f);
+    assert(!gameplayScripts.dispatchEvent(scene, "missing_event"));
+    assert(gameplayScripts.detach(scene, scriptedA.entity()));
+    assert(gameplayScripts.size() == 1);
+    gameplayScripts.clear();
+    assert(gameplayScripts.size() == 0);
+
     // WAV PCM16 decoding into the runtime audio clip format.
     std::vector<std::uint8_t> wav;
     appendText(wav,"RIFF"); appendU32(wav,40); appendText(wav,"WAVE");
