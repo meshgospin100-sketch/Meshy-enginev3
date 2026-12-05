@@ -11,12 +11,22 @@ add_library(meshy_engine STATIC
     Engine/Core/Logger.cpp
     Engine/Renderer/Renderer.cpp
     Engine/Renderer/Camera.cpp
+    Engine/Renderer/Mesh.cpp
+    Engine/Assets/ObjImporter.cpp
+    Engine/Assets/GltfImporter.cpp
     Engine/Scene/Scene.cpp
+    Engine/Scene/SceneSerializer.cpp
     Engine/Scene/GameObject.cpp
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
+    Engine/Runtime/RuntimeSystems.cpp
+    Engine/World/WorldPartition.cpp
+    Engine/World/RoadNetwork.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
+    Engine/Platform/Android/AndroidAudioOutput.cpp
     Editor/Editor.cpp
+    Editor/TransformGizmo.cpp
+    Editor/TransformGizmo.cpp
 )
 target_include_directories(meshy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(meshy_engine PRIVATE -Wall -Wextra -Wpedantic)
@@ -24,7 +34,7 @@ target_compile_options(meshy_engine PRIVATE -Wall -Wextra -Wpedantic)
 if(ANDROID)
     add_library(meshy_native SHARED Android/app/src/main/cpp/native_engine.cpp)
     target_include_directories(meshy_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(meshy_native PRIVATE meshy_engine android log GLESv2)
+    target_link_libraries(meshy_native PRIVATE meshy_engine android log GLESv2 OpenSLES)
 endif()
 
 include(CTest)
@@ -36,4 +46,74 @@ if(BUILD_TESTING AND NOT ANDROID)
     add_executable(transform_test Tests/transform_test.cpp)
     target_link_libraries(transform_test PRIVATE meshy_engine)
     add_test(NAME transform_test COMMAND transform_test)
+
+    add_executable(ecs_test Tests/ecs_test.cpp)
+    target_link_libraries(ecs_test PRIVATE meshy_engine)
+    add_test(NAME ecs_test COMMAND ecs_test)
+
+    add_executable(physics_test Tests/physics_test.cpp)
+    target_link_libraries(physics_test PRIVATE meshy_engine)
+    add_test(NAME physics_test COMMAND physics_test)
+
+    add_executable(renderer_test Tests/renderer_test.cpp)
+    target_link_libraries(renderer_test PRIVATE meshy_engine)
+    add_test(NAME renderer_test COMMAND renderer_test)
+
+    add_executable(scene_serialization_test Tests/scene_serialization_test.cpp)
+    target_link_libraries(scene_serialization_test PRIVATE meshy_engine)
+    add_test(NAME scene_serialization_test COMMAND scene_serialization_test)
+
+    add_executable(application_physics_test Tests/application_physics_test.cpp)
+    target_link_libraries(application_physics_test PRIVATE meshy_engine)
+    add_test(NAME application_physics_test COMMAND application_physics_test)
+
+    add_executable(obj_importer_test Tests/obj_importer_test.cpp)
+    target_link_libraries(obj_importer_test PRIVATE meshy_engine)
+    add_test(NAME obj_importer_test COMMAND obj_importer_test)
+
+    add_executable(runtime_systems_test Tests/runtime_systems_test.cpp)
+    target_link_libraries(runtime_systems_test PRIVATE meshy_engine)
+    add_test(NAME runtime_systems_test COMMAND runtime_systems_test)
+
+    add_executable(gltf_importer_test Tests/gltf_importer_test.cpp)
+    target_link_libraries(gltf_importer_test PRIVATE meshy_engine)
+    add_test(NAME gltf_importer_test COMMAND gltf_importer_test)
+
+    add_executable(transform_gizmo_test Tests/transform_gizmo_test.cpp)
+    target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)
+    add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)
+
+    add_executable(world_partition_test Tests/world_partition_test.cpp)
+    target_link_libraries(world_partition_test PRIVATE meshy_engine)
+    add_test(NAME world_partition_test COMMAND world_partition_test)
+
+    add_executable(road_network_test Tests/road_network_test.cpp)
+    target_link_libraries(road_network_test PRIVATE meshy_engine)
+    add_test(NAME road_network_test COMMAND road_network_test)
+
+    add_executable(world_partition_scene_test Tests/world_partition_scene_test.cpp)
+    target_link_libraries(world_partition_scene_test PRIVATE meshy_engine)
+    add_test(NAME world_partition_scene_test COMMAND world_partition_scene_test)
+
+    set(MESHY_TEST_TARGETS
+        scene_test
+        transform_test
+        ecs_test
+        physics_test
+        renderer_test
+        scene_serialization_test
+        application_physics_test
+        obj_importer_test
+        runtime_systems_test
+        gltf_importer_test
+        transform_gizmo_test
+        world_partition_test
+        world_partition_scene_test
+        road_network_test
+    )
+    if(NOT MSVC)
+        foreach(test_target IN LISTS MESHY_TEST_TARGETS)
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endforeach()
+    endif()
 endif()

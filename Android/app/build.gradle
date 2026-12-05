@@ -1,14 +1,28 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
+
 android {
- namespace 'com.meshy.engine'
- compileSdk 35
- defaultConfig {
-  applicationId 'com.meshy.engine'
-  minSdk 23
-  targetSdk 35
-  versionCode 1
-  versionName '0.1.0'
-  externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
- }
- externalNativeBuild { cmake { path file('../../CMakeLists.txt'); version '3.22.1' } }
+    namespace 'com.meshy.engine'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.meshy.engine'
+        minSdk 23
+        targetSdk 35
+        versionCode 2
+        versionName '0.2.0'
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17 -Wall -Wextra -Wpedantic'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('../../CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
 }
