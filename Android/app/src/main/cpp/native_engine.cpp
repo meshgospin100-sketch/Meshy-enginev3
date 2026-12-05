@@ -73,10 +73,7 @@ meshy::GltfAsset importedAsset;
 meshy::Skeleton bindPoseSkeleton;
 meshy::AnimationPlayer importedAnimation;
 std::vector<meshy::GameObject*> importedNodes;
-meshy::ScriptVm scriptVm;
-meshy::ScriptProgram activeScriptProgram;
-meshy::ScriptInstance activeScriptInstance;
-bool scriptActive = false;
+meshy::GameplayScriptSystem gameplayScripts;
 
 meshy::MeshData makeEditorGrid(float extent, float spacing, float thickness) {
     meshy::MeshData mesh;
@@ -233,16 +230,7 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     if (frameDelta <= 0.0f || frameDelta > 0.25f) frameDelta = 1.0f / 60.0f;
     if (playing) {
         engine.update(frameDelta);
-        if (scriptActive && editor && editor->selected() &&
-            !activeScriptInstance.finished) {
-            std::string scriptError;
-            if (!scriptVm.execute(activeScriptProgram, activeScriptInstance,
-                    *editor->selected(), frameDelta, 256, &scriptError)) {
-                scriptActive = false;
-                meshy::Logger::error("Script execution failed: " + scriptError);
-            }
-            engine.application().scene().synchronizeEcs();
-        }
+        gameplayScripts.update(engine.application().scene(), frameDelta);
         elapsedSeconds += frameDelta;
         cubeObject->transform().setRotation({
             18.0f, elapsedSeconds * 32.0f, elapsedSeconds * 11.0f
@@ -384,9 +372,7 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     importedAsset = {};
     bindPoseSkeleton = {};
     importedAnimation.stop();
-    scriptActive = false;
-    activeScriptProgram = {};
-    activeScriptInstance = {};
+    gameplayScripts.clear();
     renderer.shutdown();
     engine.shutdown();
 }
@@ -846,11 +832,12 @@ Java_com_meshy_engine_NativeBridge_nativeRunScript(
     std::string error;
     if (!meshy::ScriptCompiler::compile(source, compiled, &error))
         return env->NewStringUTF(error.c_str());
-    activeScriptProgram = std::move(compiled);
-    activeScriptInstance = {};
-    scriptActive = true;
+    if (!gameplayScripts.attach(engine.application().scene(),
+                                editor->selected()->entity(),
+                                std::move(compiled), &error))
+        return env->NewStringUTF(error.c_str());
     playing = true;
-    return env->NewStringUTF("Script compiled. Press Stop to pause its execution.");
+    return env->NewStringUTF("Script compiled and attached to the selected object. Press Stop to pause gameplay.");
 }
 
 extern "C" JNIEXPORT void JNICALL
