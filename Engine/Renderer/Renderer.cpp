@@ -255,6 +255,34 @@ MeshHandle Renderer::createMesh(const MeshData& mesh) {
     return {id};
 }
 
+bool Renderer::updateMesh(MeshHandle handle, const MeshData& mesh) {
+    const auto it = meshes_.find(handle.id);
+    if (it == meshes_.end() || mesh.vertices.empty() || mesh.indices.empty() ||
+        mesh.vertices.size() > 65535U) return false;
+    for (std::uint16_t index : mesh.indices) {
+        if (static_cast<std::size_t>(index) >= mesh.vertices.size()) return false;
+    }
+    GpuMesh& resource = it->second;
+    resource.cpuData = mesh;
+    resource.indexCount = static_cast<std::uint32_t>(mesh.indices.size());
+#ifdef __ANDROID__
+    if (initialized_) {
+        if (!resource.vertexBuffer) glGenBuffers(1, &resource.vertexBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, resource.vertexBuffer);
+        glBufferData(GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(mesh.vertices.size() * sizeof(MeshVertex)),
+            mesh.vertices.data(), GL_DYNAMIC_DRAW);
+        if (!resource.indexBuffer) glGenBuffers(1, &resource.indexBuffer);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, resource.indexBuffer);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(std::uint16_t)),
+            mesh.indices.data(), GL_STATIC_DRAW);
+        if (!resource.vertexBuffer || !resource.indexBuffer) return false;
+    }
+#endif
+    return true;
+}
+
 bool Renderer::destroyMesh(MeshHandle handle) {
     const auto it = meshes_.find(handle.id);
     if (it == meshes_.end()) return false;
