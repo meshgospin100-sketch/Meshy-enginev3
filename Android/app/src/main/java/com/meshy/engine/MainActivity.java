@@ -1,6 +1,7 @@
 package com.meshy.engine;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -12,10 +13,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.opengl.GLSurfaceView;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -66,6 +69,7 @@ public final class MainActivity extends Activity {
         addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
         addButton(topBar, "Import GLB", this::chooseGlbFile);
         addButton(topBar, "Import WAV", this::chooseWavFile);
+        addButton(topBar, "Script", this::showScriptEditor);
         addButton(topBar, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
         addButton(topBar, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
         addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
@@ -157,6 +161,42 @@ public final class MainActivity extends Activity {
         bitmap.getPixels(result, 2, width, 0, 0, width, height);
         bitmap.recycle();
         return result;
+    }
+
+
+    private void showScriptEditor() {
+        EditText source = new EditText(this);
+        source.setGravity(Gravity.TOP | Gravity.LEFT);
+        source.setMinLines(5);
+        source.setMaxLines(10);
+        source.setTextSize(13);
+        source.setInputType(InputType.TYPE_CLASS_TEXT |
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE |
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        source.setText("translate 0 1 0\nwait 0.5\ntranslate 0 -1 0\nhalt");
+        int padding = dp(12);
+        source.setPadding(padding, padding, padding, padding);
+        new AlertDialog.Builder(this)
+                .setTitle("Meshy Script")
+                .setMessage("Commands: translate x y z, set_position x y z, " +
+                        "set_rotation x y z, set_scale x y z, wait seconds, halt")
+                .setView(source)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Compile & Run", (dialog, which) -> {
+                    final String script = source.getText().toString();
+                    if (engineView == null) return;
+                    engineView.queueEvent(() -> {
+                        final String result = NativeBridge.nativeRunScript(script);
+                        mainHandler.post(() -> {
+                            Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
+                            if (result.startsWith("Script compiled")) {
+                                playing = true;
+                                if (playButton != null) playButton.setText("Stop");
+                            }
+                        });
+                    });
+                })
+                .show();
     }
 
     private void chooseWavFile() {
