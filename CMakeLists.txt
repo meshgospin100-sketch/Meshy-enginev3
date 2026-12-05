@@ -21,6 +21,7 @@ add_library(meshy_engine STATIC
     Engine/Physics/PhysicsWorld.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
+    Engine/Platform/Android/AndroidAudioOutput.cpp
     Editor/Editor.cpp
 )
 target_include_directories(meshy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -29,7 +30,7 @@ target_compile_options(meshy_engine PRIVATE -Wall -Wextra -Wpedantic)
 if(ANDROID)
     add_library(meshy_native SHARED Android/app/src/main/cpp/native_engine.cpp)
     target_include_directories(meshy_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(meshy_native PRIVATE meshy_engine android log GLESv2)
+    target_link_libraries(meshy_native PRIVATE meshy_engine android log GLESv2 OpenSLES)
 endif()
 
 include(CTest)
