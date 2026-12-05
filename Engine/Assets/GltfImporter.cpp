@@ -592,7 +592,7 @@ bool parseDocument(const std::string& jsonText,const std::string& basePath,
                 MeshVertex& vertex=primitive.mesh.vertices[v];
                 vertex.position={positions[v*3],positions[v*3+1],positions[v*3+2]};
                 if(!normals.empty())
-                    vertex.normal=normalized({normals[v*3],normals[v*3+1],normals[v*3+2]});
+                    vertex.normal=normalized(Vec3{normals[v*3],normals[v*3+1],normals[v*3+2]});
                 if(!uvs.empty()) vertex.uv={uvs[v*2],uvs[v*2+1]};
             }
 
