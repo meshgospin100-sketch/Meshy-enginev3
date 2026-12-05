@@ -529,27 +529,32 @@ bool parseDocument(const std::string& jsonText,const std::string& basePath,
 
     for(const Json& skin:root.get("skins").array) {
         const Json& joints=skin.get("joints");
-        std::vector<float> inverse;
-        std::size_t components=0;
+        if(joints.kind!=Json::Kind::Array || joints.size()==0 || joints.size()>65535)
+            return fail(error,"A glTF skin must contain between 1 and 65535 joints");
+        GltfSkin parsedSkin;
+        parsedSkin.name=skin.get("name").asString("Skin");
+        parsedSkin.inverseBindMatrices.assign(joints.size(),Mat4::identity());
+        std::vector<unsigned char> seen(asset.nodes.size(),0);
+        for(std::size_t j=0;j<joints.size();++j) {
+            const std::size_t nodeIndex=numberU32(joints.at(j),UINT32_MAX);
+            if(nodeIndex>=asset.nodes.size() || seen[nodeIndex])
+                return fail(error,"Skin joints contain an invalid or duplicate node");
+            seen[nodeIndex]=1;
+            parsedSkin.jointNodeIndices.push_back(static_cast<std::uint32_t>(nodeIndex));
+        }
         const Json& inverseAccessor=skin.get("inverseBindMatrices");
-        std::vector<float> inverseValues;
         if(inverseAccessor.kind==Json::Kind::Number) {
+            std::vector<float> inverseValues;
+            std::size_t components=0;
             if(!reader.floats(static_cast<std::int32_t>(inverseAccessor.asNumber()),
                               inverseValues,components,error)) return false;
             if(components!=16 || inverseValues.size()!=joints.size()*16)
                 return fail(error,"Skin inverseBindMatrices must be one MAT4 per joint");
-        }
-        for(std::size_t j=0;j<joints.size();++j) {
-            const std::size_t nodeIndex=numberU32(joints.at(j),UINT32_MAX);
-            if(nodeIndex>=asset.skeleton.bones.size())
-                return fail(error,"Skin joint references an invalid node");
-            if(!inverseValues.empty()) {
-                Mat4 matrix;
+            for(std::size_t j=0;j<joints.size();++j)
                 for(std::size_t k=0;k<16;++k)
-                    matrix.data[k]=inverseValues[j*16+k];
-                asset.skeleton.bones[nodeIndex].inverseBind=matrix;
-            }
+                    parsedSkin.inverseBindMatrices[j].data[k]=inverseValues[j*16+k];
         }
+        asset.skins.push_back(std::move(parsedSkin));
     }
 
     for(std::size_t meshIndex=0;meshIndex<root.get("meshes").size();++meshIndex) {
@@ -768,6 +773,27 @@ bool parseDocument(const std::string& jsonText,const std::string& basePath,
 }
 
 } // namespace
+
+bool GltfAsset::buildSkinPalette(std::size_t skinIndex,
+                                 std::vector<Mat4>& palette,
+                                 std::string* error) const {
+    if(skinIndex>=skins.size()) return fail(error,"Skin index is out of range");
+    std::vector<Mat4> nodePalette;
+    if(!skeleton.buildPalette(nodePalette,error)) return false;
+    const GltfSkin& skin=skins[skinIndex];
+    if(skin.jointNodeIndices.size()!=skin.inverseBindMatrices.size())
+        return fail(error,"Skin joint and inverse-bind counts do not match");
+    std::vector<Mat4> result;
+    result.reserve(skin.jointNodeIndices.size());
+    for(std::size_t i=0;i<skin.jointNodeIndices.size();++i) {
+        const std::uint32_t node=skin.jointNodeIndices[i];
+        if(node>=nodePalette.size()) return fail(error,"Skin references a missing node transform");
+        result.push_back(nodePalette[node]*skin.inverseBindMatrices[i]);
+    }
+    palette=std::move(result);
+    if(error) error->clear();
+    return true;
+}
 
 bool GltfImporter::loadGlbBytes(const std::vector<std::uint8_t>& bytes,
                                 GltfAsset& destination,std::string* error) {
