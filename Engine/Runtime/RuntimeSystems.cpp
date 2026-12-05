@@ -982,6 +982,99 @@ bool ScriptVm::execute(const ScriptProgram& program, ScriptInstance& instance,
     return true;
 }
 
+
+bool GameplayScriptSystem::attach(Scene& scene, Entity entity,
+                                  ScriptProgram updateProgram,
+                                  std::string* error) {
+    if (!scene.find(entity)) return setError(error, "Cannot attach a script to a missing entity");
+    if (!updateProgram.valid(error)) return false;
+    Entry entry;
+    entry.entity = entity;
+    entry.updateProgram = std::move(updateProgram);
+    entries_[entity] = std::move(entry);
+    if (error) error->clear();
+    return true;
+}
+
+bool GameplayScriptSystem::bindEvent(Scene& scene, Entity entity,
+                                     const std::string& eventName,
+                                     ScriptProgram program,
+                                     std::string* error) {
+    if (!scene.find(entity)) return setError(error, "Cannot bind an event to a missing entity");
+    if (eventName.empty() || eventName.size() > 96)
+        return setError(error, "Event name must contain 1 to 96 characters");
+    if (!program.valid(error)) return false;
+    Entry& entry = entries_[entity];
+    entry.entity = entity;
+    entry.events[eventName] = EventEntry{std::move(program), {}};
+    if (error) error->clear();
+    return true;
+}
+
+bool GameplayScriptSystem::detach(Scene& scene, Entity entity) {
+    if (!scene.find(entity)) return false;
+    return entries_.erase(entity) != 0;
+}
+
+void GameplayScriptSystem::update(Scene& scene, float deltaSeconds) {
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f) return;
+    bool changed = false;
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        GameObject* object = scene.find(it->first);
+        if (!object) {
+            it = entries_.erase(it);
+            continue;
+        }
+        Entry& entry = it->second;
+        if (!entry.updateInstance.finished && !entry.updateProgram.instructions.empty()) {
+            std::string error;
+            if (!vm_.execute(entry.updateProgram, entry.updateInstance, *object,
+                             deltaSeconds, 256, &error)) {
+                entry.updateInstance.finished = true;
+            }
+            changed = true;
+        }
+        for (auto& event : entry.events) {
+            EventEntry& eventEntry = event.second;
+            if (eventEntry.instance.finished) continue;
+            std::string error;
+            if (!vm_.execute(eventEntry.program, eventEntry.instance, *object,
+                             deltaSeconds, 256, &error))
+                eventEntry.instance.finished = true;
+            changed = true;
+        }
+        ++it;
+    }
+    if (changed) scene.synchronizeEcs();
+}
+
+bool GameplayScriptSystem::dispatchEvent(Scene& scene,
+                                         const std::string& eventName,
+                                         float deltaSeconds,
+                                         std::string* error) {
+    if (eventName.empty() || !std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+        return setError(error, "Event name or timestep is invalid");
+    bool matched = false;
+    for (auto& pair : entries_) {
+        GameObject* object = scene.find(pair.first);
+        if (!object) continue;
+        auto event = pair.second.events.find(eventName);
+        if (event == pair.second.events.end()) continue;
+        matched = true;
+        event->second.instance = {};
+        if (!vm_.execute(event->second.program, event->second.instance,
+                         *object, deltaSeconds, 256, error))
+            return false;
+    }
+    if (matched) scene.synchronizeEcs();
+    if (error) error->clear();
+    return matched;
+}
+
+void GameplayScriptSystem::clear() {
+    entries_.clear();
+}
+
 bool AudioClip::loadWavFile(const std::string& path, AudioClip& destination,
                              std::string* error) {
     std::ifstream input(path, std::ios::binary);
