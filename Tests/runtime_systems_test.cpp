@@ -269,6 +269,25 @@ int main() {
     assert(!ScriptCompiler::compile("teleport 1 2 3\n", invalidSource, &compileError));
     assert(!compileError.empty());
 
+    ScriptProgram advancedProgram;
+    assert(ScriptCompiler::compile(
+        "set r0 1\\nset r1 2\\nadd r2 r0 r1\\n"
+        "if_less r0 r1 move_object\\n"
+        "set_position 90 90 90\\njump finished\\n"
+        "move_object:\\ntranslate_regs r2 r1 r0\\n"
+        "finished:\\nhalt\\n",
+        advancedProgram, &compileError));
+    GameObject& advancedObject = scene.createObject("Advanced script object");
+    ScriptInstance advancedInstance;
+    assert(vm.execute(advancedProgram, advancedInstance, advancedObject, 1.0f/60.0f));
+    assert(advancedInstance.finished);
+    assert(std::abs(advancedObject.transform().position().x - 3.0f) < 0.001f);
+    assert(std::abs(advancedObject.transform().position().y - 2.0f) < 0.001f);
+    assert(std::abs(advancedObject.transform().position().z - 1.0f) < 0.001f);
+    ScriptProgram unknownLabel;
+    assert(!ScriptCompiler::compile("jump nowhere\\n", unknownLabel, &compileError));
+
+
     // Deterministic PCM mixing (mono to stereo).
     auto audio=std::make_shared<AudioClip>();
     audio->sampleRate=48000; audio->channels=1; audio->samples={0.5f,0.25f};
