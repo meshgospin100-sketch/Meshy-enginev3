@@ -76,7 +76,7 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(gltf_importer_test PRIVATE meshy_engine)
     add_test(NAME gltf_importer_test COMMAND gltf_importer_test)
 
-    add_executable(world_partition_test Tests/world_partition_test.cpp)
+    add_executable(transform_gizmo_test Tests/transform_gizmo_test.cpp)\n    target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)\n    add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)\n\n    add_executable(world_partition_test Tests/world_partition_test.cpp)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
 
