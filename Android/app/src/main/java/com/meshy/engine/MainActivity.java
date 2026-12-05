@@ -528,7 +528,11 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
-                queueEvent(NativeBridge::nativeEndGizmoDrag);
+                queueEvent(() -> {
+                    NativeBridge.nativeEndGizmoDrag();
+                    final String details = NativeBridge.nativeSelectedDetails();
+                    post(() -> { if (inspectorDetails != null) inspectorDetails.setText(details); });
+                });
                 if (!moved && !multiTouch) {
                     final float x = event.getX();
                     final float y = event.getY();
