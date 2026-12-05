@@ -22,6 +22,7 @@ namespace {
 meshy::Engine engine;
 meshy::AudioEngine audioEngine;
 meshy::AndroidAudioOutput audioOutput(audioEngine);
+meshy::AudioVoice currentAudioVoice{};
 meshy::Renderer renderer;
 std::unique_ptr<meshy::Editor> editor;
 std::unique_ptr<meshy::EditorHistory> editorHistory;
@@ -591,4 +592,31 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainBrush(
                                   radius, strength, flattenHeight)) return JNI_FALSE;
     terrainMeshData = terrainField.buildMesh();
     return renderer.updateMesh(terrainMesh, terrainMeshData) ? JNI_TRUE : JNI_FALSE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativePlayWav(
+    JNIEnv* env, jclass, jstring javaPath) {
+    if (!ready || !javaPath) return env->NewStringUTF("Engine is not ready");
+    const char* rawPath = env->GetStringUTFChars(javaPath, nullptr);
+    if (!rawPath) return env->NewStringUTF("Could not read WAV path");
+    const std::string path(rawPath);
+    env->ReleaseStringUTFChars(javaPath, rawPath);
+
+    meshy::AudioClip clip;
+    std::string error;
+    if (!meshy::AudioClip::loadWavFile(path, clip, &error))
+        return env->NewStringUTF(error.c_str());
+    if (currentAudioVoice) audioEngine.stop(currentAudioVoice);
+    auto sharedClip = std::make_shared<const meshy::AudioClip>(std::move(clip));
+    currentAudioVoice = audioEngine.play(std::move(sharedClip), 1.0f, false);
+    if (!currentAudioVoice) return env->NewStringUTF("Audio playback could not start");
+    return env->NewStringUTF("WAV audio is playing");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeStopAudio(JNIEnv*, jclass) {
+    if (currentAudioVoice) audioEngine.stop(currentAudioVoice);
+    currentAudioVoice = {};
 }
