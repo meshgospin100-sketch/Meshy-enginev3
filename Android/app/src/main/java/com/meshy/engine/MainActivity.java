@@ -64,6 +64,7 @@ public final class MainActivity extends Activity {
 
         addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
         addButton(topBar, "Import GLB", this::chooseGlbFile);
+        addButton(topBar, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
         addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
         addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
         playButton = addButton(topBar, "Play", () -> {
@@ -107,6 +108,11 @@ public final class MainActivity extends Activity {
         addSectionLabel(toolsPanel, "SCALE");
         addButton(toolsPanel, "Scale down", () -> scale(0.9f));
         addButton(toolsPanel, "Scale up", () -> scale(1.1f));
+        addSectionLabel(toolsPanel, "TERRAIN SCULPT");
+        addButton(toolsPanel, "Raise", () -> terrainBrush(0));
+        addButton(toolsPanel, "Lower", () -> terrainBrush(1));
+        addButton(toolsPanel, "Smooth", () -> terrainBrush(2));
+        addButton(toolsPanel, "Flatten", () -> terrainBrush(3));
 
         FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(
                 dp(166), ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -194,6 +200,16 @@ public final class MainActivity extends Activity {
                 Toast.makeText(MainActivity.this, result, Toast.LENGTH_LONG).show();
             });
         });
+    }
+
+    private void terrainBrush(int brush) {
+        queueNative(() -> {
+            if (!NativeBridge.nativeTerrainBrush(brush, 16.0f, 16.0f,
+                    5.0f, 0.35f, 0.0f)) {
+                mainHandler.post(() -> Toast.makeText(this,
+                        "Create Terrain before sculpting.", Toast.LENGTH_SHORT).show());
+            }
+        }, false);
     }
 
     private void move(float x, float y, float z) {
