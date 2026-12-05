@@ -6,6 +6,7 @@
 
 #include "Engine/Math/Math.h"
 #include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/Frustum.h"
 
 namespace meshy {
 
@@ -53,6 +54,7 @@ private:
         std::uint32_t indexBuffer = 0;
         std::uint32_t indexCount = 0;
         MeshData cpuData;
+        Bounds3 bounds;
     };
 
     bool createProgram();
