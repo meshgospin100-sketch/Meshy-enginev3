@@ -216,6 +216,16 @@ int main() {
     GameplayScriptSystem gameplayScripts;
     assert(gameplayScripts.attach(scene, scriptedA.entity(), moveA));
     assert(gameplayScripts.attach(scene, scriptedB.entity(), moveB));
+    ScriptProgram onStart;
+    onStart.name = "On Start";
+    onStart.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,1.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    assert(gameplayScripts.bindEvent(scene, scriptedA.entity(), "start", onStart));
     ScriptProgram onInteract;
     onInteract.name = "On Interact";
     onInteract.instructions = {
@@ -228,6 +238,7 @@ int main() {
     assert(gameplayScripts.bindEvent(scene, scriptedB.entity(), "interact", onInteract));
     assert(gameplayScripts.size() == 2);
     gameplayScripts.update(scene, 1.0f / 60.0f);
+    assert(std::abs(scriptedA.transform().position().z - 1.0f) < 0.001f);
     assert(std::abs(scriptedA.transform().position().x - 2.0f) < 0.001f);
     assert(std::abs(scriptedB.transform().position().y - 3.0f) < 0.001f);
     assert(gameplayScripts.dispatchEvent(scene, "interact"));
