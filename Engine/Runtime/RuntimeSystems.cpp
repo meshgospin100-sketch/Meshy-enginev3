@@ -1,4 +1,5 @@
 #include "Engine/Runtime/RuntimeSystems.h"
+#include "Engine/ECS/Component.h"
 
 #include <algorithm>
 #include <cmath>
