@@ -760,6 +760,7 @@ bool AudioClip::valid() const {
 AudioVoice AudioEngine::play(std::shared_ptr<const AudioClip> clip, float gain,
                              bool looping) {
     if (!clip || !clip->valid() || !std::isfinite(gain)) return {};
+    std::lock_guard<std::mutex> lock(mutex_);
     AudioVoice handle{nextId_++};
     if (!handle) handle.id=nextId_++;
     voices_.push_back({handle,std::move(clip),0.0,std::max(0.0f,gain),looping});
@@ -767,6 +768,7 @@ AudioVoice AudioEngine::play(std::shared_ptr<const AudioClip> clip, float gain,
 }
 
 bool AudioEngine::stop(AudioVoice voice) {
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it=std::find_if(voices_.begin(),voices_.end(),
         [voice](const Voice& v){return v.handle.id==voice.id;});
     if (it==voices_.end()) return false;
@@ -776,6 +778,7 @@ bool AudioEngine::stop(AudioVoice voice) {
 
 void AudioEngine::mix(float* output, std::size_t frames, std::uint32_t outputRate) {
     if (!output || outputRate==0) return;
+    std::lock_guard<std::mutex> lock(mutex_);
     std::fill(output,output+frames*2,0.0f);
     for (Voice& voice:voices_) {
         const std::size_t sampleFrames=voice.clip->samples.size()/voice.clip->channels;
@@ -806,7 +809,10 @@ void AudioEngine::mix(float* output, std::size_t frames, std::uint32_t outputRat
     }
 }
 
-std::size_t AudioEngine::activeVoices() const { return voices_.size(); }
+std::size_t AudioEngine::activeVoices() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return voices_.size();
+}
 
 bool ShadowMap::create(std::uint32_t width, std::uint32_t height) {
     if (!width || !height || width>8192 || height>8192 ||
