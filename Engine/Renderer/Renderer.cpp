@@ -229,6 +229,7 @@ MeshHandle Renderer::createMesh(const MeshData& mesh) {
     const std::uint32_t id = nextMeshId_++;
     GpuMesh resource;
     resource.cpuData = mesh;
+    resource.bounds = calculateBounds(mesh.vertices);
     resource.indexCount = static_cast<std::uint32_t>(mesh.indices.size());
 
 #ifdef __ANDROID__
@@ -264,6 +265,7 @@ bool Renderer::updateMesh(MeshHandle handle, const MeshData& mesh) {
     }
     GpuMesh& resource = it->second;
     resource.cpuData = mesh;
+    resource.bounds = calculateBounds(mesh.vertices);
     resource.indexCount = static_cast<std::uint32_t>(mesh.indices.size());
 #ifdef __ANDROID__
     if (initialized_) {
@@ -337,6 +339,7 @@ void Renderer::drawMesh(MeshHandle handle, const Mat4& viewProjection,
     const auto it = meshes_.find(handle.id);
     if (!initialized_ || program_ == 0 || it == meshes_.end()) return;
     GpuMesh& mesh = it->second;
+    if (!visibleInFrustum(mesh.bounds, viewProjection, model)) return;
 
     if (!mesh.vertexBuffer || !mesh.indexBuffer) {
         glGenBuffers(1, &mesh.vertexBuffer);
@@ -381,6 +384,7 @@ void Renderer::drawMeshPbr(MeshHandle handle, const Mat4& viewProjection,
     const auto meshIt = meshes_.find(handle.id);
     if (!initialized_ || pbrProgram_ == 0 || meshIt == meshes_.end()) return;
     GpuMesh& mesh = meshIt->second;
+    if (!visibleInFrustum(mesh.bounds, viewProjection, model)) return;
     if (!mesh.vertexBuffer || !mesh.indexBuffer) {
         glGenBuffers(1, &mesh.vertexBuffer);
         glBindBuffer(GL_ARRAY_BUFFER, mesh.vertexBuffer);
