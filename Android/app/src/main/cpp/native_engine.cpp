@@ -230,6 +230,8 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
     if (frameDelta <= 0.0f || frameDelta > 0.25f) frameDelta = 1.0f / 60.0f;
     if (playing) {
         engine.update(frameDelta);
+        gameplayScripts.dispatchPhysicsEvents(engine.application().scene(),
+            engine.application().physics(), frameDelta);
         gameplayScripts.update(engine.application().scene(), frameDelta);
         elapsedSeconds += frameDelta;
         cubeObject->transform().setRotation({
