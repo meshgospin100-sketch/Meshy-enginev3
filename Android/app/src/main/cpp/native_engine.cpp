@@ -428,83 +428,8 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
     }
 
     auto& scene = engine.application().scene();
-    std::vector<meshy::GameObject*> objects;
-    objects.reserve(asset.nodes.size());
-    for (std::size_t i = 0; i < asset.nodes.size(); ++i) {
-        const meshy::GltfNode& node = asset.nodes[i];
-        meshy::GameObject& object = scene.createObject(node.name);
-        object.transform().setPosition(node.translation);
-        object.transform().setRotation(node.rotation);
-        object.transform().setScale(node.scale);
-        objects.push_back(&object);
-    }
-    for (std::size_t i = 0; i < asset.nodes.size(); ++i) {
-        const std::int32_t parent = asset.nodes[i].parent;
-        if (parent >= 0 && static_cast<std::size_t>(parent) < objects.size()) {
-            if (!objects[i]->setParent(objects[static_cast<std::size_t>(parent)])) {
-                return env->NewStringUTF("Imported node hierarchy contains an invalid parent cycle");
-            }
-        }
-    }
 
-    std::size_t createdMeshes = 0;
-    for (std::size_t nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex) {
-        const meshy::GltfNode& node = asset.nodes[nodeIndex];
-        if (node.mesh < 0) continue;
-        for (const meshy::GltfPrimitive& primitive : asset.primitives) {
-            if (primitive.sourceMeshIndex != static_cast<std::uint32_t>(node.mesh)) continue;
-            ImportedDraw draw;
-            draw.object = objects[nodeIndex];
-            draw.cpuMesh = primitive.mesh;
-            if (primitive.materialIndex >= 0 &&
-                static_cast<std::size_t>(primitive.materialIndex) < asset.materials.size()) {
-                const meshy::PbrMaterial& material =
-                    asset.materials[static_cast<std::size_t>(primitive.materialIndex)].pbr;
-                draw.baseColor = {material.baseColor.x, material.baseColor.y,
-                                  material.baseColor.z, material.alpha};
-                draw.metallic = material.metallic;
-                draw.roughness = material.roughness;
-                draw.emissive = material.emissive;
-            } else {
-                draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
-            }
-            draw.handle = renderer.createMesh(draw.cpuMesh);
-            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
-            if (draw.textureWidth && draw.textureHeight && !draw.texturePixels.empty())
-                draw.baseColorTexture = renderer.createTexture2D(
-                    draw.textureWidth, draw.textureHeight, draw.texturePixels);
-            importedDraws.push_back(std::move(draw));
-            ++createdMeshes;
-        }
-    }
-
-    if (createdMeshes == 0) {
-        for (const meshy::GltfPrimitive& primitive : asset.primitives) {
-            meshy::GameObject& object = scene.createObject("Imported mesh");
-            ImportedDraw draw;
-            draw.object = &object;
-            draw.cpuMesh = primitive.mesh;
-            draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
-            if (primitive.materialIndex >= 0 &&
-                static_cast<std::size_t>(primitive.materialIndex) < asset.materials.size()) {
-                const meshy::PbrMaterial& material =
-                    asset.materials[static_cast<std::size_t>(primitive.materialIndex)].pbr;
-                draw.baseColor = {material.baseColor.x, material.baseColor.y,
-                                  material.baseColor.z, material.alpha};
-                draw.metallic = material.metallic;
-                draw.roughness = material.roughness;
-                draw.emissive = material.emissive;
-            }
-            draw.handle = renderer.createMesh(draw.cpuMesh);
-            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
-            importedDraws.push_back(std::move(draw));
-            ++createdMeshes;
-        }
-    }
-
-    auto& scene = engine.application().scene();
-
-    // This first on-device importer keeps one active imported model at a time.
+    // The first Android import workflow keeps one active imported model.
     for (ImportedDraw& draw : importedDraws) {
         if (draw.handle) renderer.destroyMesh(draw.handle);
         if (draw.baseColorTexture) renderer.destroyTexture(draw.baseColorTexture);
@@ -531,9 +456,8 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
     for (std::size_t i = 0; i < importedAsset.nodes.size(); ++i) {
         const std::int32_t parent = importedAsset.nodes[i].parent;
         if (parent >= 0 && static_cast<std::size_t>(parent) < objects.size()) {
-            if (!objects[i]->setParent(objects[static_cast<std::size_t>(parent)])) {
+            if (!objects[i]->setParent(objects[static_cast<std::size_t>(parent)]))
                 return env->NewStringUTF("Imported node hierarchy contains an invalid parent cycle");
-            }
         }
     }
 
@@ -565,18 +489,21 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
                 if (imageIndex >= 0 &&
                     static_cast<std::size_t>(imageIndex) < importedAsset.images.size()) {
                     const auto& image = importedAsset.images[static_cast<std::size_t>(imageIndex)];
-                    // Encoded image bytes are decoded by Android's BitmapFactory helper below.
                     draw.encodedTexture = image.encodedBytes;
                     if (!decodeAndroidImage(env, draw.encodedTexture,
-                            draw.textureWidth, draw.textureHeight, draw.texturePixels)) {
+                            draw.textureWidth, draw.textureHeight, draw.texturePixels))
                         draw.encodedTexture.clear();
-                    }
                 }
             } else {
                 draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
             }
             draw.handle = renderer.createMesh(draw.cpuMesh);
-            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            if (!draw.handle)
+                return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            if (draw.textureWidth && draw.textureHeight && !draw.texturePixels.empty()) {
+                draw.baseColorTexture = renderer.createTexture2D(
+                    draw.textureWidth, draw.textureHeight, draw.texturePixels);
+            }
             importedDraws.push_back(std::move(draw));
             ++createdMeshes;
         }
@@ -595,7 +522,8 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
             draw.morphWeights.assign(draw.morphTargets.size(), 0.0f);
             draw.baseColor = {0.72f, 0.76f, 0.82f, 1.0f};
             draw.handle = renderer.createMesh(draw.cpuMesh);
-            if (!draw.handle) return env->NewStringUTF("Could not upload an imported mesh to the renderer");
+            if (!draw.handle)
+                return env->NewStringUTF("Could not upload an imported mesh to the renderer");
             importedDraws.push_back(std::move(draw));
             ++createdMeshes;
         }
@@ -603,7 +531,8 @@ Java_com_meshy_engine_NativeBridge_nativeImportGlb(
 
     if (!objects.empty() && editor) editor->select(objects.front());
     scene.synchronizeEcs();
-    const std::string result = "Imported " + std::to_string(asset.nodes.size()) +
-        " nodes and " + std::to_string(createdMeshes) + " mesh primitives";
+    const std::string result = "Imported " + std::to_string(importedAsset.nodes.size()) +
+        " nodes and " + std::to_string(createdMeshes) +
+        " mesh primitives. Play starts the first supported animation.";
     return env->NewStringUTF(result.c_str());
 }
