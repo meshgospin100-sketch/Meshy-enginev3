@@ -23,6 +23,7 @@ public:
 
     MeshHandle createMesh(const MeshData& mesh);
     bool destroyMesh(MeshHandle handle);
+    bool updateMesh(MeshHandle handle, const MeshData& mesh);
     void drawMesh(MeshHandle handle, const Mat4& viewProjection,
                   const Mat4& model, Color color = {});
 
