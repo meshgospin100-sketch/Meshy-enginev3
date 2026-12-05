@@ -91,6 +91,27 @@ int main() {
     player.update(0.5f,animated);
     assert(std::abs(animated.bones[0].translation.x-5.0f)<0.001f);
 
+    AnimationClip secondClip;
+    secondClip.duration=1.0f;
+    AnimationTrack secondTrack;
+    secondTrack.bone=0;
+    secondTrack.path=AnimationPath::Translation;
+    secondTrack.keys={{0,{20,0,0}},{1,{20,0,0}}};
+    secondClip.tracks.push_back(secondTrack);
+    AnimationMixer mixer;
+    mixer.setBasePose(animated);
+    mixer.play(&clip,true);
+    Skeleton mixedPose;
+    mixer.update(0.5f,mixedPose);
+    assert(std::abs(mixedPose.bones[0].translation.x-5.0f)<0.001f);
+    mixer.crossFade(&secondClip,1.0f,true);
+    mixer.update(0.5f,mixedPose);
+    assert(mixer.blending());
+    assert(std::abs(mixedPose.bones[0].translation.x-12.5f)<0.01f);
+    mixer.update(0.5f,mixedPose);
+    assert(!mixer.blending());
+    assert(std::abs(mixedPose.bones[0].translation.x-20.0f)<0.001f);
+
     // Texture sampling and Cook-Torrance BRDF.
     Texture2D texture;
     texture.width=2; texture.height=1;
