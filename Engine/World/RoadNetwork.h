@@ -76,6 +76,7 @@ struct RoadNode {
     Vec3 position{};
     std::vector<RoadId> connectedRoads;
     bool intersection = false;
+    RoadMesh intersectionSurface;
     bool trafficSignal = false;
     TrafficSignal signal = TrafficSignal::Green;
     float signalTimer = 0.0f;
@@ -95,6 +96,7 @@ struct RoadSegment {
     RoadMesh markings;
     RoadMesh sidewalks;
     RoadMesh barriers;
+    RoadMesh tunnelLining;
     std::vector<RoadLane> lanes;
 };
 
@@ -129,6 +131,7 @@ public:
 private:
     RoadNodeId findOrCreateNode(Vec3 position);
     void rebuildConnections();
+    void rebuildIntersectionGeometry(RoadNodeId node);
     std::unordered_map<RoadId,RoadSegment> roads_;
     std::unordered_map<RoadNodeId,RoadNode> nodes_;
     std::vector<RoadLane> lanes_;
