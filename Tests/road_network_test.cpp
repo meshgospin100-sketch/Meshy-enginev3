@@ -8,7 +8,7 @@ int main() {
     RoadSettings settings;
     settings.width=10; settings.laneWidth=3.3f; settings.lanesForward=2;
     settings.lanesBackward=1; settings.speedLimit=22.0f;
-    RoadSpline eastWest; eastWest.controlPoints={{-30,0,0},{0,0,0},{30,0,0}};
+    RoadSpline eastWest; eastWest.controlPoints={{-30,0,0},{-15,0,0},{0,0,0}};
     const RoadId a=network.addRoad(eastWest,settings);
     assert(a!=0 && network.rebuild(a,1.5f,[](float,float){return 0.0f;}));
     const RoadSegment* road=network.road(a);
@@ -18,7 +18,7 @@ int main() {
     assert(road->lanes[0].forward && !road->lanes[2].forward);
     assert(std::abs(road->sampledCenterline.front().y-0.04f)<0.001f);
 
-    RoadSpline northSouth; northSouth.controlPoints={{0,0,-30},{0,0,0},{0,0,30}};
+    RoadSpline northSouth; northSouth.controlPoints={{0,0,0},{0,0,15},{0,0,30}};
     const RoadId b=network.addRoad(northSouth,settings);
     assert(b && network.rebuild(b));
     assert(network.validate());
