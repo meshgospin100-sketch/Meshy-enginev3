@@ -867,6 +867,22 @@ Java_com_meshy_engine_NativeBridge_nativeBindScriptEvent(
     return env->NewStringUTF(("Event '" + eventName + "' compiled and bound").c_str());
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeDispatchScriptEvent(
+    JNIEnv* env, jclass, jstring javaEventName) {
+    if (!ready || !javaEventName)
+        return env->NewStringUTF("Engine is not ready");
+    const char* rawName = env->GetStringUTFChars(javaEventName, nullptr);
+    if (!rawName) return env->NewStringUTF("Could not read event name");
+    const std::string eventName(rawName);
+    env->ReleaseStringUTFChars(javaEventName, rawName);
+    std::string error;
+    if (!gameplayScripts.dispatchEvent(engine.application().scene(), eventName, 0.0f, &error))
+        return env->NewStringUTF(error.empty() ? "No scripts are bound to that event" : error.c_str());
+    playing = true;
+    return env->NewStringUTF(("Dispatched event '" + eventName + "'").c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeSetGizmo(JNIEnv*,jclass,jint op,jint c){
  gizmoDrag.end();gizmoOperation=op==1?meshy::GizmoOperation::Rotate:op==2?meshy::GizmoOperation::Scale:meshy::GizmoOperation::Translate;
