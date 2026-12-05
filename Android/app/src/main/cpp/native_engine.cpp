@@ -15,6 +15,8 @@
 #include "Editor/Editor.h"
 #include "Editor/TransformGizmo.h"
 #include "Engine/Runtime/RuntimeSystems.h"
+#include "Engine/World/RoadNetwork.h"
+#include <unordered_map>
 #include "Engine/Platform/Android/AndroidAudioOutput.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Mesh.h"
@@ -53,6 +55,14 @@ float nextObjectOffset = 2.0f;
 std::chrono::steady_clock::time_point previousFrame{};
 bool ready = false;
 bool playing = false;
+meshy::RoadNetwork roadNetwork;
+std::vector<meshy::Vec3> roadControlPoints;
+meshy::RoadKind roadKind = meshy::RoadKind::Local;
+meshy::RoadStructure roadStructure = meshy::RoadStructure::Ground;
+bool roadDrawing = false;
+struct RoadGpuMeshes { meshy::MeshHandle surface{}, markings{}, sidewalks{}, barriers{}, tunnel{}; };
+std::unordered_map<meshy::RoadId,RoadGpuMeshes> roadGpuMeshes;
+std::unordered_map<meshy::RoadNodeId,meshy::MeshHandle> junctionGpuMeshes;
 
 struct ImportedDraw {
     meshy::GameObject* object = nullptr;
@@ -138,6 +148,70 @@ meshy::MeshData makeEditorAxisZ(float extent, float thickness) {
     return mesh;
 }
 
+
+meshy::MeshData roadMeshToGpu(const meshy::RoadMesh& source) {
+    meshy::MeshData result;
+    if(source.vertices.size()>65535U) return result;
+    result.vertices.reserve(source.vertices.size());
+    for(const auto& vertex:source.vertices)
+        result.vertices.push_back({vertex.position,vertex.normal,vertex.uv});
+    result.indices.reserve(source.indices.size());
+    for(std::uint32_t index:source.indices) {
+        if(index>=source.vertices.size()||index>65535U) return {};
+        result.indices.push_back(static_cast<std::uint16_t>(index));
+    }
+    return result;
+}
+meshy::MeshHandle uploadRoadPart(const meshy::RoadMesh& mesh) {
+    if(!mesh.valid()) return {};
+    const meshy::MeshData data=roadMeshToGpu(mesh);
+    if(data.vertices.empty()||data.indices.empty()) return {};
+    return renderer.createMesh(data);
+}
+void clearRoadGpuMeshes() {
+    for(auto& entry:roadGpuMeshes) {
+        auto& m=entry.second;
+        if(m.surface) renderer.destroyMesh(m.surface);
+        if(m.markings) renderer.destroyMesh(m.markings);
+        if(m.sidewalks) renderer.destroyMesh(m.sidewalks);
+        if(m.barriers) renderer.destroyMesh(m.barriers);
+        if(m.tunnel) renderer.destroyMesh(m.tunnel);
+    }
+    for(auto& entry:junctionGpuMeshes) if(entry.second) renderer.destroyMesh(entry.second);
+    roadGpuMeshes.clear(); junctionGpuMeshes.clear();
+}
+bool uploadRoadNetworkMeshes() {
+    clearRoadGpuMeshes();
+    for(const auto& entry:roadNetwork.roads()) {
+        const auto& road=entry.second;
+        RoadGpuMeshes gpu;
+        gpu.surface=uploadRoadPart(road.surface);
+        gpu.markings=uploadRoadPart(road.markings);
+        gpu.sidewalks=uploadRoadPart(road.sidewalks);
+        gpu.barriers=uploadRoadPart(road.barriers);
+        gpu.tunnel=uploadRoadPart(road.tunnelLining);
+        if(road.surface.valid()&&!gpu.surface) return false;
+        roadGpuMeshes.emplace(entry.first,gpu);
+    }
+    for(const auto& entry:roadNetwork.nodes()) if(entry.second.intersectionSurface.valid()) {
+        const auto handle=uploadRoadPart(entry.second.intersectionSurface);
+        if(!handle) return false;
+        junctionGpuMeshes.emplace(entry.first,handle);
+    }
+    return true;
+}
+float terrainWorldHeight(float worldX,float worldZ) {
+    if(!terrainCreated||!terrainObject||terrainField.width()<2||terrainField.height()<2) return 0.0f;
+    const meshy::Vec3 origin=terrainObject->transform().worldPosition();
+    const float gx=std::clamp((worldX-origin.x)/terrainCellSize,0.0f,static_cast<float>(terrainField.width()-1));
+    const float gz=std::clamp((worldZ-origin.z)/terrainCellSize,0.0f,static_cast<float>(terrainField.height()-1));
+    const auto x0=static_cast<std::uint32_t>(std::floor(gx)), z0=static_cast<std::uint32_t>(std::floor(gz));
+    const auto x1=std::min(x0+1,terrainField.width()-1), z1=std::min(z0+1,terrainField.height()-1);
+    const float tx=gx-static_cast<float>(x0), tz=gz-static_cast<float>(z0);
+    const float a=terrainField.heightAt(x0,z0)*(1.0f-tx)+terrainField.heightAt(x1,z0)*tx;
+    const float b=terrainField.heightAt(x0,z1)*(1.0f-tx)+terrainField.heightAt(x1,z1)*tx;
+    return origin.y+a*(1.0f-tz)+b*tz;
+}
 
 meshy::Ray makeScreenRay(float sx,float sy,int vw,int vh) {
  const float w=static_cast<float>(std::max(1,vw)), h=static_cast<float>(std::max(1,vh));
@@ -264,6 +338,7 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     elapsedSeconds = 0.0f;
     previousFrame = std::chrono::steady_clock::now();
     ready = true;
+    if(!roadNetwork.roads().empty()) uploadRoadNetworkMeshes();
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -348,6 +423,16 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
             terrainObject->transform().worldMatrix(), camera.position(),
             {0.28f, 0.48f, 0.24f, 1.0f}, 0.0f, 0.92f);
     }
+    for(const auto& entry:roadGpuMeshes) {
+        const auto& gpu=entry.second;
+        if(gpu.surface) renderer.drawMeshPbr(gpu.surface,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.105f,0.11f,0.12f,1},0.0f,0.94f);
+        if(gpu.sidewalks) renderer.drawMeshPbr(gpu.sidewalks,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.42f,0.42f,0.40f,1},0.0f,0.9f);
+        if(gpu.markings) renderer.drawMeshPbr(gpu.markings,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.95f,0.82f,0.28f,1},0.0f,0.7f);
+        if(gpu.barriers) renderer.drawMeshPbr(gpu.barriers,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.65f,0.66f,0.68f,1},0.25f,0.6f);
+        if(gpu.tunnel) renderer.drawMeshPbr(gpu.tunnel,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.38f,0.39f,0.40f,1},0.0f,0.85f);
+    }
+    for(const auto& entry:junctionGpuMeshes) if(entry.second)
+        renderer.drawMeshPbr(entry.second,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.13f,0.14f,0.15f,1},0.0f,0.92f);
     for (const ImportedDraw& draw : importedDraws) {
         if (!draw.object || !draw.object->active() || !draw.handle) continue;
         const bool selected = editor && editor->selected() == draw.object;
@@ -400,6 +485,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     ready = false;
     audioOutput.shutdown();
+    clearRoadGpuMeshes();
+    roadNetwork = meshy::RoadNetwork{};
+    roadControlPoints.clear(); roadDrawing=false;
     if (currentAudioVoice) audioEngine.stop(currentAudioVoice);
     currentAudioVoice = {};
     editorHistory.reset();
@@ -826,6 +914,64 @@ Java_com_meshy_engine_NativeBridge_nativeCreateTerrain(JNIEnv*, jclass) {
     terrainCreated = true;
     editor->select(terrainObject);
     engine.application().scene().synchronizeEcs();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRoadBegin(JNIEnv*, jclass) {
+    if(!ready) return;
+    roadControlPoints.clear(); roadDrawing=true;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRoadCancel(JNIEnv*, jclass) {
+    roadControlPoints.clear(); roadDrawing=false;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRoadSetStyle(JNIEnv*, jclass, jint kind, jint structure) {
+    if(kind>=0&&kind<=4) roadKind=static_cast<meshy::RoadKind>(kind);
+    if(structure>=0&&structure<=2) roadStructure=static_cast<meshy::RoadStructure>(structure);
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRoadAddPoint(JNIEnv*, jclass,jfloat sx,jfloat sy,jint width,jint height) {
+    if(!ready||!roadDrawing||width<=0||height<=0) return JNI_FALSE;
+    const meshy::Ray ray=makeScreenRay(sx,sy,width,height);
+    meshy::Vec3 point{};
+    if(terrainCreated) {
+        float gx=0,gz=0;
+        if(!terrainRaycast(ray,gx,gz)) return JNI_FALSE;
+        const auto ix=static_cast<std::uint32_t>(std::clamp(std::lround(gx),0L,static_cast<long>(terrainField.width()-1)));
+        const auto iz=static_cast<std::uint32_t>(std::clamp(std::lround(gz),0L,static_cast<long>(terrainField.height()-1)));
+        const meshy::Vec3 origin=terrainObject->transform().worldPosition();
+        point={origin.x+gx*terrainCellSize,origin.y+terrainField.heightAt(ix,iz)+0.06f,origin.z+gz*terrainCellSize};
+    } else if(!meshy::intersectRayPlane(ray,{0,0,0},{0,1,0},point)) return JNI_FALSE;
+    if(!roadControlPoints.empty()&&meshy::length(point-roadControlPoints.back())<2.0f) return JNI_FALSE;
+    roadControlPoints.push_back(point);
+    return JNI_TRUE;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_meshy_engine_NativeBridge_nativeRoadFinish(JNIEnv* env,jclass) {
+    if(!ready||!roadDrawing) return env->NewStringUTF("Road editor is not active");
+    roadDrawing=false;
+    if(roadControlPoints.size()<2) { roadControlPoints.clear(); return env->NewStringUTF("Add at least two road points"); }
+    meshy::RoadSpline spline; spline.controlPoints=roadControlPoints;
+    meshy::RoadSettings settings; settings.kind=roadKind; settings.structure=roadStructure;
+    switch(roadKind) {
+        case meshy::RoadKind::Local: settings.lanesForward=1; settings.lanesBackward=1; settings.laneWidth=3.5f; settings.width=7.0f; settings.speedLimit=13.9f; break;
+        case meshy::RoadKind::Arterial: settings.lanesForward=2; settings.lanesBackward=2; settings.laneWidth=3.5f; settings.width=14.0f; settings.speedLimit=19.4f; break;
+        case meshy::RoadKind::Highway: settings.lanesForward=3; settings.lanesBackward=3; settings.laneWidth=3.6f; settings.width=21.6f; settings.speedLimit=33.3f; settings.shoulderWidth=1.5f; break;
+        case meshy::RoadKind::Alley: settings.lanesForward=1; settings.lanesBackward=1; settings.laneWidth=2.8f; settings.width=5.6f; settings.speedLimit=8.3f; settings.sidewalks=false; break;
+        case meshy::RoadKind::Pedestrian: settings.lanesForward=1; settings.lanesBackward=0; settings.laneWidth=3.0f; settings.width=3.0f; settings.speedLimit=2.0f; settings.sidewalks=false; settings.centerLine=false; settings.laneMarkings=false; settings.barriers=false; settings.surface=meshy::RoadSurface::Concrete; break;
+    }
+    settings.sidewalks=settings.sidewalks&&roadStructure==meshy::RoadStructure::Ground;
+    std::string error;
+    const meshy::RoadId id=roadNetwork.addRoad(spline,settings,&error);
+    roadControlPoints.clear();
+    if(!id) return env->NewStringUTF(error.c_str());
+    if(!roadNetwork.rebuildAll(1.5f,terrainCreated?meshy::RoadNetwork::TerrainSampler(terrainWorldHeight):meshy::RoadNetwork::TerrainSampler{},&error)) {
+        roadNetwork.removeRoad(id); uploadRoadNetworkMeshes(); return env->NewStringUTF(error.c_str());
+    }
+    if(!uploadRoadNetworkMeshes()) return env->NewStringUTF("Road built, but renderer could not upload its geometry");
+    const std::string result="Built road #"+std::to_string(id)+" with connected lanes and generated geometry";
+    return env->NewStringUTF(result.c_str());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
