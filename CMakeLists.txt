@@ -81,4 +81,4 @@ if(BUILD_TESTING AND NOT ANDROID)
             target_compile_options(${test_target} PRIVATE -UNDEBUG)
         endforeach()
     endif()
-}
+endif()
