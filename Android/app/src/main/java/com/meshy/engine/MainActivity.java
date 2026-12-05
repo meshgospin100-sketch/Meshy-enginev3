@@ -30,6 +30,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_GLB = 41;
+    private static final int REQUEST_IMPORT_WAV = 42;
     private interface SelectionCallback { void onSelected(String name); }
     private EngineView engineView;
     private TextView selectedObject;
@@ -64,6 +65,8 @@ public final class MainActivity extends Activity {
 
         addButton(topBar, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
         addButton(topBar, "Import GLB", this::chooseGlbFile);
+        addButton(topBar, "Import WAV", this::chooseWavFile);
+        addButton(topBar, "Stop Audio", () -> queueNative(NativeBridge::nativeStopAudio, false));
         addButton(topBar, "Terrain", () -> queueNative(NativeBridge::nativeCreateTerrain, true));
         addButton(topBar, "Undo", () -> queueNative(NativeBridge::nativeUndo, true));
         addButton(topBar, "Redo", () -> queueNative(NativeBridge::nativeRedo, true));
@@ -156,6 +159,16 @@ public final class MainActivity extends Activity {
         return result;
     }
 
+    private void chooseWavFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"audio/wav", "audio/x-wav", "audio/wave"});
+        startActivityForResult(Intent.createChooser(intent, "Select a WAV audio file"),
+                REQUEST_IMPORT_WAV);
+    }
+
     private void chooseGlbFile() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -169,11 +182,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_IMPORT_GLB || resultCode != RESULT_OK ||
-                data == null || data.getData() == null) return;
+        if ((requestCode != REQUEST_IMPORT_GLB && requestCode != REQUEST_IMPORT_WAV) ||
+                resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final boolean audioRequest = requestCode == REQUEST_IMPORT_WAV;
 
         File cachedFile = new File(getCacheDir(),
-                "meshy-import-" + System.currentTimeMillis() + ".glb");
+                "meshy-import-" + System.currentTimeMillis() + (audioRequest ? ".wav" : ".glb"));
         try (InputStream input = getContentResolver().openInputStream(data.getData());
              FileOutputStream output = new FileOutputStream(cachedFile)) {
             if (input == null) throw new IOException("Could not open the selected file");
@@ -192,7 +206,9 @@ public final class MainActivity extends Activity {
             return;
         }
         engineView.queueEvent(() -> {
-            final String result = NativeBridge.nativeImportGlb(cachedFile.getAbsolutePath());
+            final String result = audioRequest
+                    ? NativeBridge.nativePlayWav(cachedFile.getAbsolutePath())
+                    : NativeBridge.nativeImportGlb(cachedFile.getAbsolutePath());
             cachedFile.delete();
             final String selected = NativeBridge.nativeSelectedName();
             mainHandler.post(() -> {
