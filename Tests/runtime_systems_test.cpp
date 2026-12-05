@@ -1,0 +1,162 @@
+#include "Engine/Runtime/RuntimeSystems.h"
+
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+using namespace meshy;
+
+namespace {
+void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    bytes.push_back(static_cast<std::uint8_t>(value));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 8U));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 16U));
+    bytes.push_back(static_cast<std::uint8_t>(value >> 24U));
+}
+
+struct MoveScript final : ScriptBehaviour {
+    int created = 0;
+    int updated = 0;
+    int destroyed = 0;
+    void onCreate(GameObject&) override { ++created; }
+    void onUpdate(GameObject& object, float dt) override {
+        ++updated;
+        object.transform().setPosition(object.transform().position()+Vec3{dt,0,0});
+    }
+    void onDestroy(GameObject&) override { ++destroyed; }
+};
+}
+
+int main() {
+    // GLB 2.0 header and JSON chunk validation.
+    std::vector<std::uint8_t> glb;
+    appendU32(glb,0x46546C67U); appendU32(glb,2); appendU32(glb,24);
+    appendU32(glb,4); appendU32(glb,0x4E4F534AU);
+    glb.insert(glb.end(),{'{','}',' ',' '});
+    GlbDocument document;
+    assert(GlbDocument::parse(glb,document));
+    assert(document.json=="{}");
+    glb[4]=1;
+    assert(!GlbDocument::parse(glb,document));
+
+    // Bone hierarchy, inverse-bind palette, weighted skinning and morph targets.
+    Skeleton skeleton;
+    skeleton.bones.push_back({"root",-1,{1,0,0},{},{1,1,1},Mat4::identity()});
+    skeleton.bones.push_back({"child",0,{0,2,0},{},{1,1,1},Mat4::identity()});
+    std::vector<Mat4> palette;
+    assert(skeleton.buildPalette(palette));
+    const Vec3 childOrigin=transformPoint(palette[1],{});
+    assert(std::abs(childOrigin.x-1.0f)<0.001f);
+    assert(std::abs(childOrigin.y-2.0f)<0.001f);
+
+    std::vector<MeshVertex> vertices{{{0,0,0},{0,1,0},{0,0}}};
+    MorphTarget morph;
+    morph.positionDeltas.push_back({0,0,1});
+    morph.normalDeltas.push_back({0,0,0});
+    assert(applyMorphTargets(vertices,{morph},{0.5f}));
+    assert(std::abs(vertices[0].position.z-0.5f)<0.001f);
+    SkinInfluence influence;
+    influence.joints={0,0,0,0};
+    influence.weights={1,0,0,0};
+    assert(applySkinning(vertices,{influence},palette));
+    assert(std::abs(vertices[0].position.x-1.0f)<0.001f);
+
+    Skeleton animated;
+    animated.bones.push_back({"root",-1,{},{},{1,1,1},Mat4::identity()});
+    AnimationClip clip;
+    clip.duration=1.0f;
+    AnimationTrack track;
+    track.bone=0;
+    track.path=AnimationPath::Translation;
+    track.keys={{0,{0,0,0}},{1,{10,0,0}}};
+    clip.tracks.push_back(track);
+    AnimationPlayer player;
+    player.play(&clip,false);
+    player.update(0.5f,animated);
+    assert(std::abs(animated.bones[0].translation.x-5.0f)<0.001f);
+
+    // Texture sampling and Cook-Torrance BRDF.
+    Texture2D texture;
+    texture.width=2; texture.height=1;
+    texture.rgba8={255,0,0,255,0,255,0,255};
+    assert(texture.valid());
+    const Color texel=texture.sample(0.0f,0.5f);
+    assert(texel.r>0.99f && texel.g<0.01f);
+    PbrMaterial material;
+    material.baseColor={0.8f,0.5f,0.2f};
+    material.metallic=0.25f;
+    material.roughness=0.4f;
+    const Vec3 lighting=evaluateCookTorrance(material,{0,1,0},{0,1,0},{0,1,0},{2,2,2});
+    assert(lighting.x>0.0f && std::isfinite(lighting.x));
+
+    // Terrain sculpting and indexed mesh output.
+    TerrainHeightfield terrain;
+    assert(terrain.create(3,3,1.0f));
+    assert(terrain.applyBrush(TerrainBrush::Raise,1,1,1,1));
+    assert(std::abs(terrain.heightAt(1,1)-1.0f)<0.001f);
+    const MeshData terrainMesh=terrain.buildMesh();
+    assert(terrainMesh.vertices.size()==9 && terrainMesh.indices.size()==24);
+    assert(!terrain.create(1,4));
+
+    // Distance constraints and swept-AABB continuous collision query.
+    PhysicsWorld physics;
+    RigidBodyDesc bodyDesc;
+    bodyDesc.useGravity=false;
+    bodyDesc.position={0,0,0};
+    const BodyHandle first=physics.createBody(bodyDesc);
+    bodyDesc.position={4,0,0};
+    const BodyHandle second=physics.createBody(bodyDesc);
+    DistanceJoint joint{first,second,2.0f,0.8f,0.0f};
+    assert(solveDistanceJoint(physics,joint,1.0f/60.0f));
+    assert(length(physics.body(second)->position-physics.body(first)->position)<2.5f);
+    const SweepHit hit=sweepAabb({{-0.5f,-0.5f,-0.5f},{0.5f,0.5f,0.5f}},
+                                  {10,0,0},{{4.5f,-0.5f,-0.5f},{5.5f,0.5f,0.5f}});
+    assert(hit.hit && std::abs(hit.fraction-0.4f)<0.001f && hit.normal.x<0.0f);
+
+    // Editor command history restores transforms and supports redo.
+    Scene scene;
+    GameObject& object=scene.createObject("History object");
+    EditorHistory history(scene);
+    assert(history.setTransform(object.entity(),{{3,0,0},{0,45,0},{2,2,2}}));
+    assert(object.transform().position().x==3.0f);
+    assert(history.undo());
+    assert(object.transform().position().x==0.0f);
+    assert(history.redo());
+    assert(object.transform().position().x==3.0f);
+
+    // Native behaviour lifecycle and scene ownership checks.
+    ScriptRuntime scripts;
+    auto script=std::make_unique<MoveScript>();
+    MoveScript* scriptView=script.get();
+    assert(scripts.attach(scene,object.entity(),std::move(script)));
+    scripts.update(scene,0.25f);
+    assert(scriptView->created==1 && scriptView->updated==1);
+    assert(std::abs(object.transform().position().x-3.25f)<0.001f);
+    assert(scripts.detach(scene,object.entity()));
+    assert(scriptView->destroyed==1);
+
+    // Deterministic PCM mixing (mono to stereo).
+    auto audio=std::make_shared<AudioClip>();
+    audio->sampleRate=48000; audio->channels=1; audio->samples={0.5f,0.25f};
+    AudioEngine mixer;
+    const AudioVoice voice=mixer.play(audio,2.0f,false);
+    assert(voice && mixer.activeVoices()==1);
+    float output[4]{};
+    mixer.mix(output,2,48000);
+    assert(std::abs(output[0]-1.0f)<0.001f);
+    assert(std::abs(output[1]-1.0f)<0.001f);
+    assert(std::abs(output[2]-0.5f)<0.001f);
+    assert(mixer.activeVoices()==0);
+
+    // CPU shadow-depth storage with 3x3 percentage-closer filtering.
+    ShadowMap shadow;
+    assert(shadow.create(4,4));
+    shadow.clear();
+    assert(shadow.write(1,1,0.2f));
+    const float visibility=shadow.visibility(1.0f/3.0f,1.0f/3.0f,0.8f);
+    assert(visibility>0.0f && visibility<1.0f);
+    assert(shadow.visibility(-1.0f,0.5f,0.8f)==1.0f);
+    return 0;
+}
