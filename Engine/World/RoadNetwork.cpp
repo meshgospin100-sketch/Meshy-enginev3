@@ -77,6 +77,7 @@ RoadNodeId RoadNetwork::findOrCreateNode(Vec3 position) {
 RoadId RoadNetwork::addRoad(const RoadSpline& spline,const RoadSettings& settings,std::string* error) {
     if(!spline.valid()) { if(error)*error="Road spline needs at least two finite control points"; return 0; }
     if(!(settings.width>1.0f)||!(settings.laneWidth>1.0f)||settings.lanesForward+settings.lanesBackward==0||
+       settings.laneWidth*static_cast<float>(settings.lanesForward+settings.lanesBackward)>settings.width+0.001f||
        !std::isfinite(settings.speedLimit)||settings.speedLimit<=0.0f) {
         if(error)*error="Invalid road width, lane width, lane count or speed limit"; return 0;
     }
@@ -162,10 +163,9 @@ bool RoadNetwork::rebuild(RoadId id,float sampleSpacing,TerrainSampler terrain,s
                 auto arch=[&](Vec3 center,Vec3 side,float angle) {
                     return center+side*(std::cos(angle)*half)+Vec3{0,std::sin(angle)*radius,0};
                 };
-                const Vec3 side0=normalized(Vec3{-(r->sampledCenterline[i-1].z-r->sampledCenterline[i-2<0?0:i-2].z),0,
-                    r->sampledCenterline[i-1].x-r->sampledCenterline[i-2<0?0:i-2].x});
-                const Vec3 side1=normalized(Vec3{-(r->sampledCenterline[i].z-r->sampledCenterline[i-1].z),0,
-                    r->sampledCenterline[i].x-r->sampledCenterline[i-1].x});
+                const Vec3 segmentTangent=normalized(r->sampledCenterline[i]-r->sampledCenterline[i-1]);
+                const Vec3 side0{-segmentTangent.z,0,segmentTangent.x};
+                const Vec3 side1=side0;
                 addQuad(r->tunnelLining,arch(r->sampledCenterline[i-1],side0,a0),
                     arch(r->sampledCenterline[i-1],side0,a1),arch(r->sampledCenterline[i],side1,a1),
                     arch(r->sampledCenterline[i],side1,a0),{0.38f,0.39f,0.40f});
