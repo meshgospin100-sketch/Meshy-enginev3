@@ -100,14 +100,14 @@ int main() {
     secondClip.tracks.push_back(secondTrack);
     AnimationMixer animationMixer;
     animationMixer.setBasePose(animated);
-    animationMixer.play(&clip,true);
+    animationMixer.play(&clip,false);
     Skeleton mixedPose;
     animationMixer.update(0.5f,mixedPose);
     assert(std::abs(mixedPose.bones[0].translation.x-5.0f)<0.001f);
     animationMixer.crossFade(&secondClip,1.0f,true);
     animationMixer.update(0.5f,mixedPose);
     assert(animationMixer.blending());
-    assert(std::abs(mixedPose.bones[0].translation.x-12.5f)<0.01f);
+    assert(std::abs(mixedPose.bones[0].translation.x-15.0f)<0.01f);
     animationMixer.update(0.5f,mixedPose);
     assert(!animationMixer.blending());
     assert(std::abs(mixedPose.bones[0].translation.x-20.0f)<0.001f);
