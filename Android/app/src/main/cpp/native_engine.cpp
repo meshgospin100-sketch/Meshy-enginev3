@@ -10,6 +10,7 @@
 #include "Engine/Assets/GltfImporter.h"
 
 #include "Engine/Core/Engine.h"
+#include "Engine/Core/Logger.h"
 #include "Editor/Editor.h"
 #include "Engine/Runtime/RuntimeSystems.h"
 #include "Engine/Platform/Android/AndroidAudioOutput.h"
