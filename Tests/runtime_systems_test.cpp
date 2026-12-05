@@ -238,6 +238,56 @@ int main() {
     gameplayScripts.clear();
     assert(gameplayScripts.size() == 0);
 
+    // Physics contacts dispatch entity-local collision enter and exit events.
+    GameObject& colliderA = scene.createObject("Collision A");
+    GameObject& colliderB = scene.createObject("Collision B");
+    PhysicsWorld eventPhysics;
+    RigidBodyDesc eventBody;
+    eventBody.useGravity = false;
+    eventBody.mass = 0.0f;
+    eventBody.position = {0.0f, 0.0f, 0.0f};
+    const BodyHandle eventBodyA = eventPhysics.createBody(eventBody);
+    eventBody.mass = 1.0f;
+    eventBody.position = {0.5f, 0.0f, 0.0f};
+    const BodyHandle eventBodyB = eventPhysics.createBody(eventBody);
+    scene.registry().emplace<PhysicsBodyComponent>(
+        colliderA.entity(), PhysicsBodyComponent{eventBodyA, false});
+    scene.registry().emplace<PhysicsBodyComponent>(
+        colliderB.entity(), PhysicsBodyComponent{eventBodyB, false});
+    GameplayScriptSystem collisionScripts;
+    ScriptProgram collisionEnter;
+    collisionEnter.name = "Collision enter";
+    collisionEnter.instructions = {
+        {ScriptOpcode::LoadImmediate,0,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,1,0,0,0.0f,-1},
+        {ScriptOpcode::LoadImmediate,2,0,0,1.0f,-1},
+        {ScriptOpcode::Translate,0,1,2,0.0f,-1},
+        {ScriptOpcode::Halt,0,0,0,0.0f,-1}
+    };
+    ScriptProgram collisionExit = collisionEnter;
+    collisionExit.name = "Collision exit";
+    collisionExit.instructions[2].immediate = 2.0f;
+    assert(collisionScripts.bindEvent(scene, colliderA.entity(),
+                                      "collision_enter", collisionEnter));
+    assert(collisionScripts.bindEvent(scene, colliderB.entity(),
+                                      "collision_enter", collisionEnter));
+    assert(collisionScripts.bindEvent(scene, colliderA.entity(),
+                                      "collision_exit", collisionExit));
+    assert(collisionScripts.bindEvent(scene, colliderB.entity(),
+                                      "collision_exit", collisionExit));
+    eventPhysics.step(1.0f / 60.0f);
+    assert(!eventPhysics.contacts().empty());
+    collisionScripts.dispatchPhysicsEvents(scene, eventPhysics, 1.0f / 60.0f);
+    assert(std::abs(colliderA.transform().position().z - 1.0f) < 0.001f);
+    assert(std::abs(colliderB.transform().position().z - 1.0f) < 0.001f);
+    eventPhysics.body(eventBodyB)->position = {5.0f, 0.0f, 0.0f};
+    eventPhysics.step(1.0f / 60.0f);
+    assert(eventPhysics.contacts().empty());
+    collisionScripts.dispatchPhysicsEvents(scene, eventPhysics, 1.0f / 60.0f);
+    assert(std::abs(colliderA.transform().position().z - 3.0f) < 0.001f);
+    assert(std::abs(colliderB.transform().position().z - 3.0f) < 0.001f);
+    collisionScripts.clear();
+
     // WAV PCM16 decoding into the runtime audio clip format.
     std::vector<std::uint8_t> wav;
     appendText(wav,"RIFF"); appendU32(wav,40); appendText(wav,"WAVE");
