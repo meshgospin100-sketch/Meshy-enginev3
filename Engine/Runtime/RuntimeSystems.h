@@ -274,6 +274,7 @@ struct ScriptInstruction {
 
 struct ScriptProgram {
     std::string name;
+    std::string source;
     std::vector<ScriptInstruction> instructions;
     bool valid(std::string* error = nullptr) const;
 };
@@ -301,6 +302,7 @@ public:
 
 class GameplayScriptSystem {
 public:
+    bool restoreFromScene(Scene& scene, std::string* error = nullptr);
     bool restoreFromScene(Scene& scene, std::string* error = nullptr);\n    bool attach(Scene& scene, Entity entity, ScriptProgram updateProgram,
                 std::string* error = nullptr);
     bool bindEvent(Scene& scene, Entity entity, const std::string& eventName,
