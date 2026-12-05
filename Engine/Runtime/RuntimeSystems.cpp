@@ -1180,8 +1180,88 @@ bool GameplayScriptSystem::dispatchEvent(Scene& scene,
     return matched;
 }
 
+bool GameplayScriptSystem::dispatchEventForEntity(
+    Scene& scene, Entity entity, const std::string& eventName,
+    float deltaSeconds, std::string* error) {
+    if (eventName.empty() || !std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+        return setError(error, "Event name or timestep is invalid");
+    GameObject* object = scene.find(entity);
+    auto entry = entries_.find(entity);
+    if (!object || entry == entries_.end())
+        return setError(error, "No script is attached to the target entity");
+    auto event = entry->second.events.find(eventName);
+    if (event == entry->second.events.end())
+        return setError(error, "The target entity has no handler for this event");
+    EventEntry& eventEntry = event->second;
+    eventEntry.instance = {};
+    eventEntry.pending = true;
+    if (!vm_.execute(eventEntry.program, eventEntry.instance, *object,
+                     deltaSeconds, 256, error)) {
+        eventEntry.pending = false;
+        return false;
+    }
+    eventEntry.pending = !eventEntry.instance.finished;
+    scene.synchronizeEcs();
+    if (error) error->clear();
+    return true;
+}
+
+void GameplayScriptSystem::dispatchPhysicsEvents(
+    Scene& scene, const PhysicsWorld& physics, float deltaSeconds) {
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f) return;
+    std::vector<std::pair<BodyHandle, Entity>> entities;
+    scene.registry().each<PhysicsBodyComponent>(
+        [&entities](Entity entity, PhysicsBodyComponent& component) {
+            if (component.handle) entities.emplace_back(component.handle, entity);
+        });
+    const auto entityFor = [&entities](BodyHandle handle, Entity& entity) {
+        for (const auto& item : entities) {
+            if (item.first == handle) { entity = item.second; return true; }
+        }
+        return false;
+    };
+    const auto identity = [](BodyHandle handle) {
+        return (static_cast<std::uint64_t>(handle.generation) << 32U) |
+               static_cast<std::uint64_t>(handle.index);
+    };
+    std::unordered_set<ContactPairKey, ContactPairHash> current;
+    for (const Contact& contact : physics.contacts()) {
+        Entity firstEntity{}, secondEntity{};
+        if (!entityFor(contact.first, firstEntity) ||
+            !entityFor(contact.second, secondEntity)) continue;
+        std::uint64_t firstId = identity(contact.first);
+        std::uint64_t secondId = identity(contact.second);
+        if (secondId < firstId) std::swap(firstId, secondId);
+        const ContactPairKey key{firstId, secondId};
+        current.insert(key);
+        const char* eventName = previousContacts_.find(key) == previousContacts_.end()
+            ? "collision_enter" : "collision_stay";
+        std::string ignored;
+        dispatchEventForEntity(scene, firstEntity, eventName, deltaSeconds, &ignored);
+        dispatchEventForEntity(scene, secondEntity, eventName, deltaSeconds, &ignored);
+    }
+    for (const ContactPairKey& old : previousContacts_) {
+        if (current.find(old) != current.end()) continue;
+        const auto decode = [](std::uint64_t value) {
+            return BodyHandle{static_cast<std::uint32_t>(value),
+                              static_cast<std::uint32_t>(value >> 32U)};
+        };
+        Entity firstEntity{}, secondEntity{};
+        if (entityFor(decode(old.first), firstEntity)) {
+            std::string ignored;
+            dispatchEventForEntity(scene, firstEntity, "collision_exit", deltaSeconds, &ignored);
+        }
+        if (entityFor(decode(old.second), secondEntity)) {
+            std::string ignored;
+            dispatchEventForEntity(scene, secondEntity, "collision_exit", deltaSeconds, &ignored);
+        }
+    }
+    previousContacts_ = std::move(current);
+}
+
 void GameplayScriptSystem::clear() {
     entries_.clear();
+    previousContacts_.clear();
 }
 
 bool AudioClip::loadWavFile(const std::string& path, AudioClip& destination,
