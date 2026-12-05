@@ -291,6 +291,13 @@ bool gizmoHandleHit(const meshy::Ray& ray,meshy::Vec3 pivot) {
 
 }
 
+bool conformRoadsToTerrain() {
+    if(roadNetwork.roads().empty()) return true;
+    std::string error;
+    if(!roadNetwork.rebuildAll(1.5f,terrainCreated?meshy::RoadNetwork::TerrainSampler(terrainWorldHeight):meshy::RoadNetwork::TerrainSampler{},&error)) return false;
+    return uploadRoadNetworkMeshes();
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     // GLSurfaceView may recreate its EGL context after a pause or surface loss.
@@ -912,6 +919,7 @@ Java_com_meshy_engine_NativeBridge_nativeCreateTerrain(JNIEnv*, jclass) {
     terrainObject = &engine.application().scene().createObject("Terrain");
     terrainObject->transform().setPosition({-32.0f, 0.0f, -32.0f});
     terrainCreated = true;
+    conformRoadsToTerrain();
     editor->select(terrainObject);
     engine.application().scene().synchronizeEcs();
 }
@@ -984,7 +992,7 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
         radiusWorld <= 0.0f || !std::isfinite(strength)) return JNI_FALSE;
     if (phase == 2) {
         terrainStrokeActive = false;
-        return JNI_TRUE;
+        return conformRoadsToTerrain() ? JNI_TRUE : JNI_FALSE;
     }
     if (brush < 0 || brush > 3 || (phase != 0 && phase != 1)) return JNI_FALSE;
     const meshy::Ray ray = makeScreenRay(screenX, screenY, viewportWidth, viewportHeight);
