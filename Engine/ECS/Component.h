@@ -52,7 +52,14 @@ struct PhysicsBodyComponent {
     bool drivesTransform = true;
 };
 
-// Persistent gameplay script source attached to a scene entity. Runtime bytecode is rebuilt from these sources after loading.\nstruct ScriptComponent {\n    std::string updateSource;\n    std::unordered_map<std::string, std::string> eventSources;\n    bool enabled = true;\n};\n\nstruct BoxColliderComponent {
+// Persistent gameplay script source attached to a scene entity. Runtime bytecode is rebuilt from these sources after loading.
+struct ScriptComponent {
+    std::string updateSource;
+    std::unordered_map<std::string, std::string> eventSources;
+    bool enabled = true;
+};
+
+struct BoxColliderComponent {
     Vec3 halfExtents{0.5f, 0.5f, 0.5f};
     Vec3 centerOffset{};
     float restitution = 0.0f;
