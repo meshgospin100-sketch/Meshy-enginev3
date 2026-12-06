@@ -68,6 +68,7 @@ int main() {
     assert(app.getCharacterRagdollSegment(character.entity(), 0,
                                           ragdollPosition, ragdollRotation));
     assert(std::isfinite(ragdollPosition.y));
+    assert(ragdollPosition.y > 0.1f); // The Jolt ragdoll must collide with the mirrored static floor.
 
     assert(app.removeObject(character));
     assert(app.removeObject(prop));
