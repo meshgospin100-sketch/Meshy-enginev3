@@ -15,7 +15,7 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
                                 JoltRagdollDefinition& destination,
                                 std::string* error = nullptr);
 
-// Samples imported GLB rotation tracks in the same topological order used by the rig builder.
+// Rebuilds a world-space skinning palette from simulated ragdoll body transforms.
 bool buildGltfRagdollSkinPalette(const GltfAsset& asset, std::size_t skinIndex,
                                   const JoltRagdollDefinition& definition,
                                   JoltRagdollHandle ragdoll,
