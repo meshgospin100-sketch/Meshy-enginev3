@@ -212,6 +212,29 @@ bool buildGltfRagdollSkinPalette(const GltfAsset& asset, std::size_t skinIndex,
     return true;
 }
 
+
+bool deformGltfPrimitivesWithRagdoll(const GltfAsset& asset, std::size_t skinIndex,
+                                    const JoltRagdollDefinition& definition,
+                                    JoltRagdollHandle ragdoll,
+                                    const JoltPhysicsWorld& physics,
+                                    std::vector<MeshData>& deformedMeshes,
+                                    std::string* error) {
+    std::vector<Mat4> palette;
+    if (!buildGltfRagdollSkinPalette(asset, skinIndex, definition, ragdoll,
+                                     physics, palette, error)) return false;
+    std::vector<MeshData> result;
+    result.reserve(asset.primitives.size());
+    for (const auto& primitive : asset.primitives) {
+        MeshData mesh = primitive.mesh;
+        if (!primitive.skin.empty() &&
+            !applySkinning(mesh.vertices, primitive.skin, palette, error)) return false;
+        result.push_back(std::move(mesh));
+    }
+    deformedMeshes = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
 bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
                            std::size_t animationIndex, float timeSeconds,
                            std::vector<Quat>& localJointTargets,
