@@ -62,7 +62,7 @@ meshy::RoadStructure roadStructure = meshy::RoadStructure::Ground;
 bool roadDrawing = false;
 struct RoadGpuMeshes { std::vector<meshy::MeshHandle> surface, markings, sidewalks, barriers, tunnel; };
 std::unordered_map<meshy::RoadId,RoadGpuMeshes> roadGpuMeshes;
-std::unordered_map<meshy::RoadNodeId,meshy::MeshHandle> junctionGpuMeshes;
+std::unordered_map<meshy::RoadNodeId,std::vector<meshy::MeshHandle>> junctionGpuMeshes;
 
 struct ImportedDraw {
     meshy::GameObject* object = nullptr;
@@ -196,7 +196,7 @@ void clearRoadGpuMeshes() {
         for(auto h:m.barriers) if(h) renderer.destroyMesh(h);
         for(auto h:m.tunnel) if(h) renderer.destroyMesh(h);
     }
-    for(auto& entry:junctionGpuMeshes) if(entry.second) renderer.destroyMesh(entry.second);
+    for(auto& entry:junctionGpuMeshes) for(auto h:entry.second) if(h) renderer.destroyMesh(h);
     roadGpuMeshes.clear(); junctionGpuMeshes.clear();
 }
 bool uploadRoadNetworkMeshes() {
@@ -214,7 +214,7 @@ bool uploadRoadNetworkMeshes() {
     }
     for(const auto& entry:roadNetwork.nodes()) if(entry.second.intersectionSurface.valid()) {
         const auto handle=uploadRoadPart(entry.second.intersectionSurface);
-        if(!handle) return false;
+        if(handle.empty()) return false;
         junctionGpuMeshes.emplace(entry.first,handle);
     }
     return true;
@@ -457,8 +457,8 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         for(auto h:gpu.barriers) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.65f,0.66f,0.68f,1},0.25f,0.6f);
         for(auto h:gpu.tunnel) renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.38f,0.39f,0.40f,1},0.0f,0.85f);
     }
-    for(const auto& entry:junctionGpuMeshes) if(entry.second)
-        renderer.drawMeshPbr(entry.second,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.13f,0.14f,0.15f,1},0.0f,0.92f);
+    for(const auto& entry:junctionGpuMeshes) for(auto h:entry.second)
+        renderer.drawMeshPbr(h,camera.viewProjection(),meshy::Mat4::identity(),camera.position(),{0.13f,0.14f,0.15f,1},0.0f,0.92f);
     for (const ImportedDraw& draw : importedDraws) {
         if (!draw.object || !draw.object->active() || !draw.handle) continue;
         const bool selected = editor && editor->selected() == draw.object;
