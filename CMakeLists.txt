@@ -59,6 +59,7 @@ add_library(meshy_engine STATIC
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
     Engine/Physics/JoltPhysicsWorld.cpp
+    Engine/Physics/GltfRagdollBuilder.cpp
     Engine/Physics/VehiclePhysics.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
