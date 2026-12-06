@@ -265,6 +265,86 @@ bool TerrainEditor::loadHeightmap(const std::string& path) {
     foliage_.clear();markChanged();return true;
 }
 
+
+bool TerrainEditor::saveState(const std::string& path) const {
+    std::ofstream f(path, std::ios::binary);
+    if (!f) return false;
+    const std::uint32_t magic = 0x3353544dU; // MTS3
+    const std::uint32_t version = 1;
+    const std::uint32_t w = field_.width(), h = field_.height();
+    const float cell = field_.cellSize();
+    auto write = [&f](const auto& value) {
+        f.write(reinterpret_cast<const char*>(&value), sizeof(value));
+        return static_cast<bool>(f);
+    };
+    if (!write(magic) || !write(version) || !write(w) || !write(h) || !write(cell)) return false;
+    for (std::uint32_t z=0; z<h; ++z) for (std::uint32_t x=0; x<w; ++x) {
+        const float value = field_.heightAt(x,z);
+        if (!std::isfinite(value) || !write(value)) return false;
+    }
+    for (std::size_t layer=0; layer<static_cast<std::size_t>(TerrainPaintLayer::Count); ++layer) {
+        for (std::uint32_t z=0; z<h; ++z) for (std::uint32_t x=0; x<w; ++x) {
+            const float value = paintWeight(static_cast<TerrainPaintLayer>(layer),x,z);
+            if (!write(value)) return false;
+        }
+    }
+    const std::uint32_t count = static_cast<std::uint32_t>(foliage_.size());
+    if (foliage_.size() > 250000U || !write(count)) return false;
+    for (const auto& item : foliage_) {
+        const std::uint8_t type = static_cast<std::uint8_t>(item.type);
+        if (!write(type) || !write(item.position.x) || !write(item.position.y) ||
+            !write(item.position.z) || !write(item.scale) || !write(item.yaw) ||
+            !write(item.seed)) return false;
+    }
+    return static_cast<bool>(f);
+}
+
+bool TerrainEditor::loadState(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    auto read = [&f](auto& value) {
+        f.read(reinterpret_cast<char*>(&value), sizeof(value));
+        return static_cast<bool>(f);
+    };
+    std::uint32_t magic=0, version=0, w=0, h=0;
+    float cell=0;
+    if (!read(magic) || !read(version) || !read(w) || !read(h) || !read(cell) ||
+        magic != 0x3353544dU || version != 1 || w < 2 || h < 2 ||
+        w > 255 || h > 255 || !std::isfinite(cell) || cell <= 0.0f) return false;
+    const std::size_t sampleCount = static_cast<std::size_t>(w) * h;
+    std::vector<float> heights(sampleCount);
+    std::vector<std::vector<float>> weights(static_cast<std::size_t>(TerrainPaintLayer::Count),
+                                             std::vector<float>(sampleCount));
+    for (float& value : heights)
+        if (!read(value) || !std::isfinite(value)) return false;
+    for (auto& layer : weights) for (float& value : layer)
+        if (!read(value) || !std::isfinite(value) || value < 0.0f || value > 1.0f) return false;
+    std::uint32_t count=0;
+    if (!read(count) || count > 250000U) return false;
+    std::vector<TerrainFoliageInstance> foliage;
+    foliage.reserve(count);
+    for (std::uint32_t i=0; i<count; ++i) {
+        TerrainFoliageInstance item;
+        std::uint8_t type=0;
+        if (!read(type) || type > static_cast<std::uint8_t>(TerrainFoliageType::Rock) ||
+            !read(item.position.x) || !read(item.position.y) || !read(item.position.z) ||
+            !read(item.scale) || !read(item.yaw) || !read(item.seed) ||
+            !std::isfinite(item.position.x) || !std::isfinite(item.position.y) ||
+            !std::isfinite(item.position.z) || !std::isfinite(item.scale) ||
+            item.scale <= 0.0f || !std::isfinite(item.yaw)) return false;
+        item.type = static_cast<TerrainFoliageType>(type);
+        foliage.push_back(item);
+    }
+    if (f.peek() != std::char_traits<char>::eof()) return false;
+    if (!field_.create(w,h,cell)) return false;
+    for (std::uint32_t z=0; z<h; ++z) for (std::uint32_t x=0; x<w; ++x)
+        field_.setHeight(x,z,heights[static_cast<std::size_t>(z)*w+x]);
+    paintWeights_ = std::move(weights);
+    foliage_ = std::move(foliage);
+    markChanged();
+    return true;
+}
+
 bool TerrainEditor::exportHeightmapPgm(const std::string& path) const {
     std::ofstream f(path,std::ios::binary);if(!f)return false;
     float lo=std::numeric_limits<float>::max(),hi=std::numeric_limits<float>::lowest();
