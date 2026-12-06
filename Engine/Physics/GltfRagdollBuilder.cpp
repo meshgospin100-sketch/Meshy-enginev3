@@ -64,10 +64,9 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
         return true;
     };
 
-    std::unordered_map<std::uint32_t, std::size_t> skinIndexByNode;
     for (std::size_t i = 0; i < skin.jointNodeIndices.size(); ++i) {
         const auto node = skin.jointNodeIndices[i];
-        if (node >= asset.nodes.size() || !skinIndexByNode.emplace(node, i).second)
+        if (node >= asset.nodes.size())
             return fail(error, "GLB skin contains an invalid or duplicate joint node");
         if (!resolve(node)) return fail(error, "GLB node hierarchy contains a cycle or invalid parent");
     }
@@ -133,7 +132,7 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
         segment.parentIndex = parent;
         segment.position = (from + to) * 0.5f;
         segment.jointAnchor = jointPositions[i];
-        const float radius = std::clamp(boneLength * 0.13f, 0.035f, 0.22f) * uniformScale;
+        const float radius = std::clamp(boneLength * 0.13f, 0.035f, 0.22f);
         segment.halfExtents = {radius, std::max(boneLength * 0.5f, 0.04f), radius};
         segment.rotation = rotationFromY(axis);
         segment.mass = std::clamp(boneLength * 8.0f, 0.35f, 12.0f);
