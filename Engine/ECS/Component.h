@@ -82,6 +82,7 @@ struct CharacterControllerComponent {
     Vec3 moveInput{};
     bool grounded = false;
     bool canJump = true;
+    bool sprinting = false;
     bool enabled = true;
 };
 
