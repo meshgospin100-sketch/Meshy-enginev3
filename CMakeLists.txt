@@ -5,6 +5,44 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(FetchContent)
+
+# Jolt is pinned to a tagged release so Android and host builds use the same API.
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(GENERATE_DEBUG_SYMBOLS OFF CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
+set(CPP_RTTI_ENABLED OFF CACHE BOOL "" FORCE)
+set(CPP_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
+set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
+set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
+set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
+set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
+set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
+set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
+set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
+set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
+set(USE_SSE4_1 OFF CACHE BOOL "" FORCE)
+set(USE_SSE4_2 OFF CACHE BOOL "" FORCE)
+set(USE_AVX OFF CACHE BOOL "" FORCE)
+set(USE_AVX2 OFF CACHE BOOL "" FORCE)
+set(USE_AVX512 OFF CACHE BOOL "" FORCE)
+set(USE_LZCNT OFF CACHE BOOL "" FORCE)
+set(USE_TZCNT OFF CACHE BOOL "" FORCE)
+set(USE_F16C OFF CACHE BOOL "" FORCE)
+set(USE_FMADD OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    joltphysics
+    GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
+    GIT_TAG v5.7.0
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR Build
+)
+FetchContent_MakeAvailable(joltphysics)
+
 add_library(meshy_engine STATIC
     Engine/Core/Engine.cpp
     Engine/Core/Application.cpp
@@ -20,6 +58,7 @@ add_library(meshy_engine STATIC
     Engine/Scene/GameObject.cpp
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
+    Engine/Physics/JoltPhysicsWorld.cpp
     Engine/Physics/VehiclePhysics.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
@@ -31,6 +70,7 @@ add_library(meshy_engine STATIC
     Editor/TransformGizmo.cpp
 )
 target_include_directories(meshy_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(meshy_engine PUBLIC Jolt)
 target_compile_options(meshy_engine PRIVATE -Wall -Wextra -Wpedantic)
 
 if(ANDROID)
@@ -52,6 +92,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     add_executable(ecs_test Tests/ecs_test.cpp)
     target_link_libraries(ecs_test PRIVATE meshy_engine)
     add_test(NAME ecs_test COMMAND ecs_test)
+
+    add_executable(jolt_physics_test Tests/jolt_physics_test.cpp)
+    target_link_libraries(jolt_physics_test PRIVATE meshy_engine)
+    add_test(NAME jolt_physics_test COMMAND jolt_physics_test)
 
     add_executable(physics_test Tests/physics_test.cpp)
     target_link_libraries(physics_test PRIVATE meshy_engine)
@@ -114,6 +158,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         transform_test
         ecs_test
         physics_test
+        jolt_physics_test
         vehicle_physics_test
         renderer_test
         scene_serialization_test
