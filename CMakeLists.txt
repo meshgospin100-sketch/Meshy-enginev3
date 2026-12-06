@@ -93,6 +93,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
 
+    add_executable(asset_factory_test Tests/asset_factory_test.cpp)
+    target_link_libraries(asset_factory_test PRIVATE meshy_engine)
+    add_test(NAME asset_factory_test COMMAND asset_factory_test)
+
     add_executable(road_network_test Tests/road_network_test.cpp)
     target_link_libraries(road_network_test PRIVATE meshy_engine)
     add_test(NAME road_network_test COMMAND road_network_test)
@@ -117,6 +121,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         world_partition_test
         world_partition_scene_test
         road_network_test
+        asset_factory_test
     )
     if(NOT MSVC)
         foreach(test_target IN LISTS MESHY_TEST_TARGETS)
