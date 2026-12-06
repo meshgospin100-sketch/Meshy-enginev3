@@ -6,6 +6,7 @@
 #include "Engine/Math/Math.h"
 #include "Engine/ECS/Entity.h"
 #include "Engine/Physics/PhysicsWorld.h"
+#include "Engine/Physics/VehiclePhysics.h"
 
 namespace meshy {
 
