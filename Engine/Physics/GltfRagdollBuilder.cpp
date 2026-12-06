@@ -1,0 +1,151 @@
+#include "Engine/Physics/GltfRagdollBuilder.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <unordered_map>
+#include <vector>
+
+namespace meshy {
+namespace {
+
+bool fail(std::string* error, const std::string& message) {
+    if (error) *error = message;
+    return false;
+}
+
+Quat rotationFromY(Vec3 direction) {
+    direction = normalized(direction);
+    if (lengthSquared(direction) < 1.0e-8f) return {};
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    const float cosine = std::clamp(dot(up, direction), -1.0f, 1.0f);
+    if (cosine < -0.9999f) return {1.0f, 0.0f, 0.0f, 0.0f};
+    const Vec3 axis = cross(up, direction);
+    return normalized({axis.x, axis.y, axis.z, 1.0f + cosine});
+}
+
+} // namespace
+
+bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
+                                Vec3 worldOffset, float uniformScale,
+                                JoltRagdollDefinition& destination,
+                                std::string* error) {
+    if (skinIndex >= asset.skins.size()) return fail(error, "GLB skin index is out of range");
+    if (!std::isfinite(uniformScale) || uniformScale <= 0.0f ||
+        !std::isfinite(worldOffset.x) || !std::isfinite(worldOffset.y) ||
+        !std::isfinite(worldOffset.z))
+        return fail(error, "Ragdoll scale and offset must be finite and scale must be positive");
+
+    const auto& skin = asset.skins[skinIndex];
+    if (skin.jointNodeIndices.empty() || skin.jointNodeIndices.size() > 256)
+        return fail(error, "GLB skin must contain between 1 and 256 joints");
+
+    std::vector<Mat4> worldMatrices(asset.nodes.size(), Mat4::identity());
+    std::vector<Quat> worldRotations(asset.nodes.size());
+    std::vector<unsigned char> visit(asset.nodes.size(), 0);
+    std::function<bool(std::size_t)> resolve = [&](std::size_t index) {
+        if (index >= asset.nodes.size()) return false;
+        if (visit[index] == 2) return true;
+        if (visit[index] == 1) return false;
+        visit[index] = 1;
+        const auto& node = asset.nodes[index];
+        const Mat4 local = compose(node.translation, node.rotation, node.scale);
+        const Quat localRotation = quaternionFromEuler(node.rotation);
+        if (node.parent >= 0) {
+            const auto parent = static_cast<std::size_t>(node.parent);
+            if (parent >= asset.nodes.size() || !resolve(parent)) return false;
+            worldMatrices[index] = worldMatrices[parent] * local;
+            worldRotations[index] = normalized(worldRotations[parent] * localRotation);
+        } else {
+            worldMatrices[index] = local;
+            worldRotations[index] = localRotation;
+        }
+        visit[index] = 2;
+        return true;
+    };
+
+    std::unordered_map<std::uint32_t, std::size_t> skinIndexByNode;
+    for (std::size_t i = 0; i < skin.jointNodeIndices.size(); ++i) {
+        const auto node = skin.jointNodeIndices[i];
+        if (node >= asset.nodes.size() || !skinIndexByNode.emplace(node, i).second)
+            return fail(error, "GLB skin contains an invalid or duplicate joint node");
+        if (!resolve(node)) return fail(error, "GLB node hierarchy contains a cycle or invalid parent");
+    }
+
+    std::vector<std::uint32_t> orderedNodes = skin.jointNodeIndices;
+    auto depth = [&](std::uint32_t node) {
+        std::size_t value = 0;
+        std::int32_t parent = asset.nodes[node].parent;
+        while (parent >= 0 && value <= asset.nodes.size()) {
+            ++value;
+            parent = asset.nodes[static_cast<std::size_t>(parent)].parent;
+        }
+        return value;
+    };
+    std::stable_sort(orderedNodes.begin(), orderedNodes.end(),
+                     [&](std::uint32_t a, std::uint32_t b) { return depth(a) < depth(b); });
+
+    std::unordered_map<std::uint32_t, std::int32_t> orderedIndex;
+    for (std::size_t i = 0; i < orderedNodes.size(); ++i)
+        orderedIndex[orderedNodes[i]] = static_cast<std::int32_t>(i);
+
+    std::vector<std::uint32_t> firstChild(orderedNodes.size(), UINT32_MAX);
+    std::vector<std::int32_t> parentIndices(orderedNodes.size(), -1);
+    for (std::size_t i = 0; i < orderedNodes.size(); ++i) {
+        std::int32_t parent = asset.nodes[orderedNodes[i]].parent;
+        while (parent >= 0) {
+            const auto found = orderedIndex.find(static_cast<std::uint32_t>(parent));
+            if (found != orderedIndex.end()) {
+                parentIndices[i] = found->second;
+                if (firstChild[static_cast<std::size_t>(found->second)] == UINT32_MAX)
+                    firstChild[static_cast<std::size_t>(found->second)] = static_cast<std::uint32_t>(i);
+                break;
+            }
+            parent = asset.nodes[static_cast<std::size_t>(parent)].parent;
+        }
+    }
+
+    JoltRagdollDefinition result;
+    result.segments.reserve(orderedNodes.size());
+    std::vector<Vec3> jointPositions(orderedNodes.size());
+    for (std::size_t i = 0; i < orderedNodes.size(); ++i) {
+        const Vec3 p = transformPoint(worldMatrices[orderedNodes[i]], {});
+        jointPositions[i] = worldOffset + p * uniformScale;
+    }
+
+    for (std::size_t i = 0; i < orderedNodes.size(); ++i) {
+        const std::int32_t parent = parentIndices[i];
+        const std::uint32_t child = firstChild[i];
+        Vec3 from = jointPositions[i];
+        Vec3 to = jointPositions[i];
+        if (child != UINT32_MAX) to = jointPositions[child];
+        else if (parent >= 0) from = jointPositions[static_cast<std::size_t>(parent)];
+        else to = from + Vec3{0.0f, 0.2f * uniformScale, 0.0f};
+
+        Vec3 axis = to - from;
+        float boneLength = length(axis);
+        if (!std::isfinite(boneLength) || boneLength < 0.025f) {
+            boneLength = 0.12f * uniformScale;
+            axis = {0.0f, boneLength, 0.0f};
+        }
+
+        JoltRagdollSegmentDesc segment;
+        segment.parentIndex = parent;
+        segment.position = (from + to) * 0.5f;
+        segment.jointAnchor = jointPositions[i];
+        const float radius = std::clamp(boneLength * 0.13f, 0.035f, 0.22f) * uniformScale;
+        segment.halfExtents = {radius, std::max(boneLength * 0.5f, 0.04f), radius};
+        segment.rotation = rotationFromY(axis);
+        segment.mass = std::clamp(boneLength * 8.0f, 0.35f, 12.0f);
+        segment.swingLimitRadians = 0.95f;
+        segment.twistMinRadians = -0.65f;
+        segment.twistMaxRadians = 0.65f;
+        result.segments.push_back(segment);
+    }
+
+    destination = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
+} // namespace meshy
