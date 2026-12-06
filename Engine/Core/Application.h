@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Physics/PhysicsWorld.h"
+#include "Engine/Physics/VehiclePhysics.h"
 #include "Engine/Scene/Scene.h"
 
 namespace meshy {
