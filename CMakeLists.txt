@@ -60,6 +60,7 @@ add_library(meshy_engine STATIC
     Engine/Physics/PhysicsWorld.cpp
     Engine/Physics/JoltPhysicsWorld.cpp
     Engine/Physics/GltfRagdollBuilder.cpp
+    Engine/Physics/GltfCharacterRagdoll.cpp
     Engine/Physics/VehiclePhysics.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
@@ -97,6 +98,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     add_executable(gltf_ragdoll_builder_test Tests/gltf_ragdoll_builder_test.cpp)
     target_link_libraries(gltf_ragdoll_builder_test PRIVATE meshy_engine)
     add_test(NAME gltf_ragdoll_builder_test COMMAND gltf_ragdoll_builder_test)
+
+    add_executable(gltf_character_ragdoll_runtime_test Tests/gltf_character_ragdoll_runtime_test.cpp)
+    target_link_libraries(gltf_character_ragdoll_runtime_test PRIVATE meshy_engine)
+    add_test(NAME gltf_character_ragdoll_runtime_test COMMAND gltf_character_ragdoll_runtime_test)
 
     add_executable(jolt_physics_test Tests/jolt_physics_test.cpp)
     target_link_libraries(jolt_physics_test PRIVATE meshy_engine)
@@ -165,6 +170,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         physics_test
         jolt_physics_test
         gltf_ragdoll_builder_test
+        gltf_character_ragdoll_runtime_test
         vehicle_physics_test
         renderer_test
         scene_serialization_test
