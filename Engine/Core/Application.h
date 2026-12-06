@@ -55,6 +55,7 @@ private:
     std::unordered_map<std::uint64_t, VehiclePhysics> vehicleSimulations_;
     std::unordered_map<std::uint64_t, JoltRagdollHandle> characterRagdolls_;
     std::unordered_map<std::uint64_t, JoltRagdollDefinition> characterRagdollDefinitions_;
+    std::unordered_map<std::uint64_t, JoltBodyHandle> joltStaticBodies_;
     bool initialized_ = false;
 };
 
