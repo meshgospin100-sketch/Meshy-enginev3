@@ -133,6 +133,11 @@ bool Renderer::createPbrProgram() {
         "uniform vec3 uCameraPosition;\n"
         "uniform sampler2D uBaseColorMap;\n"
         "uniform float uUseTexture;\n"
+        "uniform vec3 uLightDirection;\n"
+        "uniform vec3 uLightColor;\n"
+        "uniform float uLightIntensity;\n"
+        "uniform vec3 uAmbientColor;\n"
+        "uniform float uAmbientIntensity;\n"
         "varying vec3 vNormal;\n"
         "varying vec3 vWorldPosition;\n"
         "varying vec2 vUv;\n"
@@ -145,7 +150,7 @@ bool Renderer::createPbrProgram() {
         " float metallic=clamp(uMetallic,0.0,1.0);\n"
         " float roughness=clamp(uRoughness,0.045,1.0);\n"
         " vec3 N=normalize(vNormal); vec3 V=normalize(uCameraPosition-vWorldPosition);\n"
-        " vec3 L=normalize(vec3(-0.4,0.8,0.5)); vec3 H=normalize(V+L);\n"
+        " vec3 L=normalize(-uLightDirection); vec3 H=normalize(V+L);\n"
         " float NdotL=max(dot(N,L),0.0); float NdotV=max(dot(N,V),0.0);\n"
         " float NdotH=max(dot(N,H),0.0); float VdotH=max(dot(V,H),0.0);\n"
         " vec3 f0=mix(vec3(0.04),albedo,metallic);\n"
@@ -158,8 +163,8 @@ bool Renderer::createPbrProgram() {
         " float Gl=NdotL/max(NdotL*(1.0-k)+k,0.0001);\n"
         " vec3 specular=(D*Gv*Gl*F)/max(4.0*NdotV*NdotL,0.0001);\n"
         " vec3 kd=(1.0-F)*(1.0-metallic);\n"
-        " vec3 direct=(kd*albedo/PI+specular)*NdotL*vec3(2.8,2.7,2.5);\n"
-        " vec3 ambient=albedo*0.08;\n"
+        " vec3 direct=(kd*albedo/PI+specular)*NdotL*uLightColor*uLightIntensity;\n"
+        " vec3 ambient=albedo*uAmbientColor*uAmbientIntensity;\n"
         " vec3 color=direct+ambient+uEmissive;\n"
         " color=color/(color+vec3(1.0)); color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));\n"
         " gl_FragColor=vec4(color,base.a);\n"
@@ -176,11 +181,18 @@ bool Renderer::createPbrProgram() {
     pbrEmissiveLocation_ = glGetUniformLocation(pbrProgram_, "uEmissive");
     pbrTextureLocation_ = glGetUniformLocation(pbrProgram_, "uBaseColorMap");
     pbrUseTextureLocation_ = glGetUniformLocation(pbrProgram_, "uUseTexture");
+    pbrLightDirectionLocation_ = glGetUniformLocation(pbrProgram_, "uLightDirection");
+    pbrLightColorLocation_ = glGetUniformLocation(pbrProgram_, "uLightColor");
+    pbrLightIntensityLocation_ = glGetUniformLocation(pbrProgram_, "uLightIntensity");
+    pbrAmbientColorLocation_ = glGetUniformLocation(pbrProgram_, "uAmbientColor");
+    pbrAmbientIntensityLocation_ = glGetUniformLocation(pbrProgram_, "uAmbientIntensity");
     return pbrMvpLocation_ >= 0 && pbrModelLocation_ >= 0 &&
            pbrCameraLocation_ >= 0 && pbrBaseColorLocation_ >= 0 &&
            pbrMetallicLocation_ >= 0 && pbrRoughnessLocation_ >= 0 &&
            pbrEmissiveLocation_ >= 0 && pbrTextureLocation_ >= 0 &&
-           pbrUseTextureLocation_ >= 0;
+           pbrUseTextureLocation_ >= 0 && pbrLightDirectionLocation_ >= 0 &&
+           pbrLightColorLocation_ >= 0 && pbrLightIntensityLocation_ >= 0 &&
+           pbrAmbientColorLocation_ >= 0 && pbrAmbientIntensityLocation_ >= 0;
 #else
     return true;
 #endif
@@ -203,6 +215,18 @@ void Renderer::shutdown() {
     program_ = 0;
     pbrProgram_ = 0;
     initialized_ = false;
+}
+
+void Renderer::setDirectionalLight(Vec3 direction, Vec3 color, float intensity,
+                                    Vec3 ambientColor, float ambientIntensity) {
+    const Vec3 normalizedDirection = normalized(direction);
+    if (length(normalizedDirection) > 1.0e-5f) lightDirection_ = normalizedDirection;
+    lightColor_ = {std::max(0.0f, color.x), std::max(0.0f, color.y),
+                   std::max(0.0f, color.z)};
+    ambientColor_ = {std::max(0.0f, ambientColor.x), std::max(0.0f, ambientColor.y),
+                     std::max(0.0f, ambientColor.z)};
+    lightIntensity_ = std::clamp(intensity, 0.0f, 20.0f);
+    ambientIntensity_ = std::clamp(ambientIntensity, 0.0f, 4.0f);
 }
 
 void Renderer::resize(int width, int height) {
@@ -428,6 +452,11 @@ void Renderer::drawMeshPbr(MeshHandle handle, const Mat4& viewProjection,
     glUniform1f(pbrRoughnessLocation_, std::clamp(roughness, 0.045f, 1.0f));
     glUniform3f(pbrEmissiveLocation_, emissive.x, emissive.y, emissive.z);
     glUniform1f(pbrUseTextureLocation_, texture ? 1.0f : 0.0f);
+    glUniform3f(pbrLightDirectionLocation_, lightDirection_.x, lightDirection_.y, lightDirection_.z);
+    glUniform3f(pbrLightColorLocation_, lightColor_.x, lightColor_.y, lightColor_.z);
+    glUniform1f(pbrLightIntensityLocation_, lightIntensity_);
+    glUniform3f(pbrAmbientColorLocation_, ambientColor_.x, ambientColor_.y, ambientColor_.z);
+    glUniform1f(pbrAmbientIntensityLocation_, ambientIntensity_);
     glUniform1i(pbrTextureLocation_, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture ? texture->texture : 0);
