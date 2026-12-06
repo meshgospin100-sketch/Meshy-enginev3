@@ -69,6 +69,8 @@ public:
     bool setRagdollPose(JoltRagdollHandle handle, const std::vector<Quat>& localJointTargets);
     bool setRagdollMotorStrength(JoltRagdollHandle handle, float frequency,
                                  float damping, float maxTorque);
+    bool applyRagdollBalance(JoltRagdollHandle handle, float strength, float angularDamping);
+    bool recoverRagdoll(JoltRagdollHandle handle, float blend);
     bool getRagdollSegmentTransform(JoltRagdollHandle handle, std::size_t segmentIndex,
                                     Vec3& position, Quat& rotation) const;
     bool applyRagdollImpulse(JoltRagdollHandle handle, std::size_t segmentIndex, Vec3 impulse);
