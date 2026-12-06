@@ -182,6 +182,19 @@ bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
     std::vector<Quat> result;
     result.reserve(ordered.size());
     for (const auto node : ordered) {
+        bool hasJointParent = false;
+        std::int32_t parent = asset.nodes[node].parent;
+        while (parent >= 0) {
+            if (std::find(asset.skins[skinIndex].jointNodeIndices.begin(),
+                          asset.skins[skinIndex].jointNodeIndices.end(),
+                          static_cast<std::uint32_t>(parent)) !=
+                asset.skins[skinIndex].jointNodeIndices.end()) {
+                hasJointParent = true;
+                break;
+            }
+            parent = asset.nodes[static_cast<std::size_t>(parent)].parent;
+        }
+        if (!hasJointParent) continue; // The root segment has no parent joint motor.
         Vec3 euler = asset.nodes[node].rotation;
         for (const auto& track : clip.tracks) {
             if (track.bone != node || track.path != AnimationPath::Rotation || track.keys.empty())
