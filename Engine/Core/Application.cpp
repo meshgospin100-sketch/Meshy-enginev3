@@ -199,6 +199,22 @@ bool Application::setCharacterRagdollPose(Entity entity,
            joltPhysics_.setRagdollPose(found->second, localJointTargets);
 }
 
+
+bool Application::driveCharacterRagdollAnimation(Entity entity, const GltfAsset& asset,
+                                                   std::size_t skinIndex,
+                                                   std::size_t animationIndex,
+                                                   float timeSeconds, std::string* error) {
+    std::vector<Quat> targets;
+    if (!sampleGltfRagdollPose(asset, skinIndex, animationIndex, timeSeconds, targets, error))
+        return false;
+    if (!setCharacterRagdollPose(entity, targets)) {
+        if (error) *error = "Could not apply sampled GLB animation to ragdoll motors";
+        return false;
+    }
+    if (error) error->clear();
+    return true;
+}
+
 bool Application::setCharacterRagdollMotorized(Entity entity, bool motorized) {
     const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
                               static_cast<std::uint64_t>(entity.index);
