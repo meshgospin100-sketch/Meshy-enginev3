@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -88,7 +87,7 @@ struct JoltPhysicsWorld::Impl {
     MeshyObjectVsBroadPhase objectVsBroadPhase;
     MeshyObjectLayerPair objectLayerPair;
     JPH::PhysicsSystem system;
-    JPH::TempAllocatorImpl tempAllocator{4 * 1024 * 1024};
+    std::unique_ptr<JPH::TempAllocatorImpl> tempAllocator;
     JPH::JobSystemSingleThreaded jobSystem;
     std::vector<Slot> slots;
     std::vector<std::uint32_t> freeSlots;
@@ -113,17 +112,13 @@ bool JoltPhysicsWorld::initialize(Vec3 gravity) {
     if (!std::isfinite(gravity.x) || !std::isfinite(gravity.y) || !std::isfinite(gravity.z))
         return false;
 
-    std::fprintf(stderr, "JOLT init: register\\n");
     initializeJoltTypes();
-    std::fprintf(stderr, "JOLT init: jobs\\n");
+    impl_->tempAllocator = std::make_unique<JPH::TempAllocatorImpl>(4 * 1024 * 1024);
     impl_->jobSystem.Init(2048);
-    std::fprintf(stderr, "JOLT init: physics\\n");
     impl_->system.Init(4096, 0, 8192, 4096, impl_->broadPhaseLayers,
                        impl_->objectVsBroadPhase, impl_->objectLayerPair);
-    std::fprintf(stderr, "JOLT init: gravity\\n");
     impl_->system.SetGravity(toJolt(gravity));
     impl_->initialized = true;
-    std::fprintf(stderr, "JOLT init: done\\n");
     return true;
 }
 
@@ -164,9 +159,8 @@ bool JoltPhysicsWorld::isInitialized() const {
 void JoltPhysicsWorld::step(float deltaSeconds) {
     if (!isInitialized() || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f) return;
     const float dt = std::clamp(deltaSeconds, 1.0f / 1000.0f, 1.0f / 15.0f);
-    std::fprintf(stderr, "JOLT step: begin\\n");
-    impl_->system.Update(dt, 1, &impl_->tempAllocator, &impl_->jobSystem);
-    std::fprintf(stderr, "JOLT step: end\\n");
+    if (!impl_->tempAllocator) return;
+    impl_->system.Update(dt, 1, impl_->tempAllocator.get(), &impl_->jobSystem);
 }
 
 JoltBodyHandle JoltPhysicsWorld::createBox(Vec3 position, Vec3 halfExtents, float mass,
