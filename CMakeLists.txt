@@ -14,6 +14,7 @@ add_library(meshy_engine STATIC
     Engine/Renderer/Mesh.cpp
     Engine/Assets/ObjImporter.cpp
     Engine/Assets/GltfImporter.cpp
+    Engine/Assets/AssetFactory.cpp
     Engine/Scene/Scene.cpp
     Engine/Scene/SceneSerializer.cpp
     Engine/Scene/GameObject.cpp
