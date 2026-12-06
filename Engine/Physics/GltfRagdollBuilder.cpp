@@ -147,4 +147,67 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
     return true;
 }
 
+
+bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
+                           std::size_t animationIndex, float timeSeconds,
+                           std::vector<Quat>& localJointTargets,
+                           std::string* error) {
+    if (skinIndex >= asset.skins.size()) return fail(error, "GLB skin index is out of range");
+    if (animationIndex >= asset.animations.size()) return fail(error, "GLB animation index is out of range");
+    if (!std::isfinite(timeSeconds)) return fail(error, "Animation sample time must be finite");
+
+    std::vector<std::uint32_t> ordered = asset.skins[skinIndex].jointNodeIndices;
+    for (const auto node : ordered)
+        if (node >= asset.nodes.size()) return fail(error, "GLB skin references an invalid joint node");
+    auto depth = [&](std::uint32_t node) {
+        std::size_t value = 0;
+        std::int32_t parent = asset.nodes[node].parent;
+        while (parent >= 0 && value <= asset.nodes.size()) {
+            ++value;
+            parent = asset.nodes[static_cast<std::size_t>(parent)].parent;
+        }
+        return value;
+    };
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [&](std::uint32_t a, std::uint32_t b) { return depth(a) < depth(b); });
+
+    const AnimationClip& clip = asset.animations[animationIndex];
+    float sampleTime = std::max(0.0f, timeSeconds);
+    if (clip.duration > 0.0f) sampleTime = std::fmod(sampleTime, clip.duration);
+    std::vector<Quat> result;
+    result.reserve(ordered.size());
+    for (const auto node : ordered) {
+        Vec3 euler = asset.nodes[node].rotation;
+        for (const auto& track : clip.tracks) {
+            if (track.bone != node || track.path != AnimationPath::Rotation || track.keys.empty())
+                continue;
+            if (sampleTime <= track.keys.front().time) {
+                euler = track.keys.front().value;
+                break;
+            }
+            if (sampleTime >= track.keys.back().time) {
+                euler = track.keys.back().value;
+                break;
+            }
+            for (std::size_t key = 1; key < track.keys.size(); ++key) {
+                if (sampleTime > track.keys[key].time) continue;
+                const auto& a = track.keys[key - 1];
+                const auto& b = track.keys[key];
+                if (track.step || b.time <= a.time) euler = a.value;
+                else {
+                    const float t = std::clamp((sampleTime - a.time) / (b.time - a.time), 0.0f, 1.0f);
+                    euler = a.value * (1.0f - t) + b.value * t;
+                }
+                break;
+            }
+            break;
+        }
+        result.push_back(quaternionFromEuler(euler));
+    }
+    localJointTargets = std::move(result);
+    if (error) error->clear();
+    return true;
+}
+
+
 } // namespace meshy
