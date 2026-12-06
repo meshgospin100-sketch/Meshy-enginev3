@@ -40,6 +40,7 @@ meshy::GizmoConstraint gizmoConstraint = meshy::GizmoConstraint::X;
 meshy::MeshHandle cubeMesh{};
 meshy::MeshHandle terrainMesh{};
 meshy::MeshHandle editorGridMesh{};
+meshy::MeshHandle editorFloorMesh{};
 meshy::MeshHandle editorXAxisMesh{};
 meshy::MeshHandle editorZAxisMesh{};
 meshy::MeshData terrainMeshData;
@@ -92,6 +93,19 @@ meshy::Skeleton bindPoseSkeleton;
 meshy::AnimationPlayer importedAnimation;
 std::vector<meshy::GameObject*> importedNodes;
 meshy::GameplayScriptSystem gameplayScripts;
+
+meshy::MeshData makeEditorFloor(float extent) {
+    meshy::MeshData mesh;
+    const float y = -0.78f;
+    mesh.vertices = {
+        {{-extent,y,-extent},{0,1,0},{0,0}},
+        {{ extent,y,-extent},{0,1,0},{1,0}},
+        {{ extent,y, extent},{0,1,0},{1,1}},
+        {{-extent,y, extent},{0,1,0},{0,1}}
+    };
+    mesh.indices = {0,2,1,0,3,2};
+    return mesh;
+}
 
 meshy::MeshData makeEditorGrid(float extent, float spacing, float thickness) {
     meshy::MeshData mesh;
@@ -337,7 +351,8 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     audioOutput.initialize();
 
     cubeMesh = renderer.createMesh(meshy::makeCubeMesh(1.5f));
-    editorGridMesh = renderer.createMesh(makeEditorGrid(24.0f, 1.0f, 0.012f));
+    editorFloorMesh = renderer.createMesh(makeEditorFloor(500.0f));
+    editorGridMesh = renderer.createMesh(makeEditorGrid(100.0f, 1.0f, 0.012f));
     editorXAxisMesh = renderer.createMesh(makeEditorAxisX(24.0f, 0.018f));
     editorZAxisMesh = renderer.createMesh(makeEditorAxisZ(24.0f, 0.018f));
     for (ImportedDraw& draw : importedDraws) {
@@ -352,18 +367,13 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
         return;
     }
 
-    camera.setPosition({4.2f, 3.2f, 5.4f});
+    camera.setPosition({12.0f, 9.0f, 14.0f});
     camera.lookAt({0.0f, 0.0f, 0.0f});
-    camera.setPerspective(55.0f, 1.0f, 0.1f, 100.0f);
+    camera.setPerspective(55.0f, 1.0f, 0.1f, 2000.0f);
 
-    if (!cubeObject) {
-        cubeObject = &engine.application().scene().createObject("Meshy Preview Cube");
-    }
-    cubeObject->transform().setPosition({0.0f, 0.0f, 0.0f});
-    cubeObject->transform().setScale({1.0f, 1.0f, 1.0f});
     if (!editor) editor = std::make_unique<meshy::Editor>(engine.application().scene());
     if (!editorHistory) editorHistory = std::make_unique<meshy::EditorHistory>(engine.application().scene());
-    if (!editor->selected()) editor->select(cubeObject);
+    editor->select(nullptr);
     elapsedSeconds = 0.0f;
     previousFrame = std::chrono::steady_clock::now();
     ready = true;
@@ -375,7 +385,7 @@ Java_com_meshy_engine_NativeBridge_nativeResize(JNIEnv*, jclass, jint width, jin
     renderer.resize(width, height);
     const float aspect = static_cast<float>(width > 0 ? width : 1) /
                          static_cast<float>(height > 0 ? height : 1);
-    camera.setPerspective(55.0f, aspect, 0.1f, 100.0f);
+    camera.setPerspective(55.0f, aspect, 0.1f, 2000.0f);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -392,9 +402,6 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
             engine.application().physics(), frameDelta);
         gameplayScripts.update(engine.application().scene(), frameDelta);
         elapsedSeconds += frameDelta;
-        cubeObject->transform().setRotation({
-            18.0f, elapsedSeconds * 32.0f, elapsedSeconds * 11.0f
-        });
         if (!importedAsset.animations.empty() && importedAnimation.playing()) {
             importedAnimation.update(frameDelta, importedAsset.skeleton);
             for (std::size_t i = 0; i < importedNodes.size() &&
@@ -427,7 +434,9 @@ Java_com_meshy_engine_NativeBridge_nativeRender(JNIEnv*, jclass) {
         }
     }
 
-    renderer.beginFrame(0.105f, 0.135f, 0.180f, 1.0f);
+    renderer.beginFrame(0.30f, 0.40f, 0.53f, 1.0f);
+    if (editorFloorMesh) renderer.drawMeshPbr(editorFloorMesh, camera.viewProjection(),
+        meshy::Mat4::identity(), camera.position(), {0.22f, 0.25f, 0.29f, 1.0f}, 0.0f, 0.96f);
     if (editorGridMesh) renderer.drawMeshPbr(editorGridMesh, camera.viewProjection(),
         meshy::Mat4::identity(), camera.position(), {0.31f, 0.36f, 0.43f, 1.0f}, 0.0f, 0.95f);
     if (editorXAxisMesh) renderer.drawMeshPbr(editorXAxisMesh, camera.viewProjection(),
@@ -526,11 +535,13 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     if (cubeMesh) renderer.destroyMesh(cubeMesh);
     if (terrainMesh) renderer.destroyMesh(terrainMesh);
     if (editorGridMesh) renderer.destroyMesh(editorGridMesh);
+    if (editorFloorMesh) renderer.destroyMesh(editorFloorMesh);
     if (editorXAxisMesh) renderer.destroyMesh(editorXAxisMesh);
     if (editorZAxisMesh) renderer.destroyMesh(editorZAxisMesh);
     cubeMesh = {};
     terrainMesh = {};
     editorGridMesh = {};
+    editorFloorMesh = {};
     editorXAxisMesh = {};
     editorZAxisMesh = {};
     terrainObject = nullptr;
