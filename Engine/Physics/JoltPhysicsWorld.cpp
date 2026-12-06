@@ -430,4 +430,45 @@ bool JoltPhysicsWorld::applyRagdollImpulse(JoltRagdollHandle handle,
 }
 
 
+
+bool JoltPhysicsWorld::applyRagdollBalance(JoltRagdollHandle handle, float strength,
+                                            float angularDamping) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size() ||
+        !std::isfinite(strength) || !std::isfinite(angularDamping) ||
+        strength < 0.0f || angularDamping < 0.0f) return false;
+    const auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation || slot.bodies.empty()) return false;
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    JPH::RVec3 position;
+    JPH::Quat rotation;
+    bodies.GetPositionAndRotation(slot.bodies.front(), position, rotation);
+    const JPH::Vec3 currentUp = rotation.Rotate(JPH::Vec3::sAxisY());
+    const JPH::Vec3 error = currentUp.Cross(JPH::Vec3::sAxisY());
+    const JPH::Vec3 angularVelocity = bodies.GetAngularVelocity(slot.bodies.front());
+    const JPH::Vec3 impulse = error * strength - angularVelocity * angularDamping;
+    bodies.AddAngularImpulse(slot.bodies.front(), impulse);
+    return true;
+}
+
+bool JoltPhysicsWorld::recoverRagdoll(JoltRagdollHandle handle, float blend) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size() ||
+        !std::isfinite(blend)) return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation) return false;
+    const float alpha = std::clamp(blend, 0.0f, 1.0f);
+    for (auto* joint : slot.joints) {
+        joint->SetSwingMotorState(JPH::EMotorState::PositionAndVelocity);
+        joint->SetTwistMotorState(JPH::EMotorState::PositionAndVelocity);
+        const JPH::Quat current = joint->GetRotationInConstraintSpace();
+        JPH::Quat target(current.GetX() * (1.0f - alpha),
+                         current.GetY() * (1.0f - alpha),
+                         current.GetZ() * (1.0f - alpha),
+                         current.GetW() * (1.0f - alpha) + alpha);
+        target = target.Normalized();
+        joint->SetTargetOrientationCS(target);
+    }
+    return true;
+}
+
+
 } // namespace meshy
