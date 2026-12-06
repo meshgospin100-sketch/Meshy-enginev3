@@ -600,6 +600,23 @@ Java_com_meshy_engine_NativeBridge_nativeAddProp(JNIEnv*, jclass) {
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSetCharacterInput(JNIEnv*, jclass, jfloat x, jfloat z,
+                                                            jboolean jump, jboolean sprint) {
+    if (!ready || !editor || !editor->selected()) return;
+    engine.application().setCharacterInput(editor->selected()->entity(),
+        {x, 0.0f, z}, jump == JNI_TRUE, sprint == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeSetVehicleInput(JNIEnv*, jclass, jfloat throttle,
+                                                          jfloat brake, jfloat steering,
+                                                          jfloat handbrake) {
+    if (!ready || !editor || !editor->selected()) return;
+    engine.application().setVehicleInput(editor->selected()->entity(),
+        {throttle, brake, steering, handbrake});
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_meshy_engine_NativeBridge_nativeSelectNext(JNIEnv*, jclass) {
     if (!ready || !editor) return;
     const auto& objects = engine.application().scene().objects();
