@@ -8,6 +8,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 
 #include <algorithm>
 #include <cmath>
@@ -75,6 +76,12 @@ struct JoltPhysicsWorld::Impl {
         std::uint32_t generation = 0;
         bool alive = false;
     };
+    struct RagdollSlot {
+        std::vector<JPH::BodyID> bodies;
+        std::vector<JPH::SwingTwistConstraint*> joints;
+        std::uint32_t generation = 0;
+        bool alive = false;
+    };
 
     MeshyBroadPhaseLayers broadPhaseLayers;
     MeshyObjectVsBroadPhase objectVsBroadPhase;
@@ -84,6 +91,8 @@ struct JoltPhysicsWorld::Impl {
     JPH::JobSystemSingleThreaded jobSystem;
     std::vector<Slot> slots;
     std::vector<std::uint32_t> freeSlots;
+    std::vector<RagdollSlot> ragdolls;
+    std::vector<std::uint32_t> freeRagdolls;
     bool initialized = false;
 
     bool valid(JoltBodyHandle handle) const {
@@ -121,8 +130,23 @@ void JoltPhysicsWorld::shutdown() {
         slot.alive = false;
         ++slot.generation;
     }
+    for (auto& ragdoll : impl_->ragdolls) {
+        if (!ragdoll.alive) continue;
+        for (auto* joint : ragdoll.joints) {
+            impl_->system.RemoveConstraint(joint);
+            delete joint;
+        }
+        for (const auto& body : ragdoll.bodies) {
+            bodies.RemoveBody(body);
+            bodies.DestroyBody(body);
+        }
+        ragdoll.alive = false;
+        ++ragdoll.generation;
+    }
     impl_->slots.clear();
     impl_->freeSlots.clear();
+    impl_->ragdolls.clear();
+    impl_->freeRagdolls.clear();
     impl_->initialized = false;
 }
 
@@ -225,5 +249,185 @@ bool JoltPhysicsWorld::addImpulse(JoltBodyHandle handle, Vec3 impulse) {
     impl_->system.GetBodyInterface().AddImpulse(impl_->slots[handle.index].body, toJolt(impulse));
     return true;
 }
+
+
+JoltRagdollHandle JoltPhysicsWorld::createRagdoll(const JoltRagdollDefinition& definition) {
+    if (!isInitialized() || definition.segments.empty() || definition.segments.size() > 256)
+        return {};
+    for (std::size_t i = 0; i < definition.segments.size(); ++i) {
+        const auto& segment = definition.segments[i];
+        if (segment.parentIndex >= static_cast<std::int32_t>(definition.segments.size()) ||
+            segment.parentIndex == static_cast<std::int32_t>(i) ||
+            !std::isfinite(segment.position.x) || !std::isfinite(segment.position.y) ||
+            !std::isfinite(segment.position.z) || !std::isfinite(segment.mass) ||
+            segment.mass <= 0.0f) return {};
+        if (segment.parentIndex >= 0 &&
+            static_cast<std::size_t>(segment.parentIndex) >= i) return {};
+    }
+
+    Impl::RagdollSlot ragdoll;
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    ragdoll.bodies.reserve(definition.segments.size());
+    ragdoll.joints.reserve(definition.segments.size() - 1);
+
+    for (const auto& segment : definition.segments) {
+        const Vec3 extents{std::max(std::abs(segment.halfExtents.x), 0.025f),
+                           std::max(std::abs(segment.halfExtents.y), 0.025f),
+                           std::max(std::abs(segment.halfExtents.z), 0.025f)};
+        JPH::BoxShapeSettings shapeSettings(toJolt(extents));
+        auto shapeResult = shapeSettings.Create();
+        if (shapeResult.HasError()) {
+            for (const auto& id : ragdoll.bodies) { bodies.RemoveBody(id); bodies.DestroyBody(id); }
+            return {};
+        }
+        JPH::BodyCreationSettings bodySettings(shapeResult.Get(),
+            JPH::RVec3(segment.position.x, segment.position.y, segment.position.z),
+            toJolt(segment.rotation), JPH::EMotionType::Dynamic, kMovingLayer);
+        bodySettings.mFriction = 0.65f;
+        bodySettings.mRestitution = 0.0f;
+        bodySettings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        bodySettings.mMassPropertiesOverride.mMass = std::max(segment.mass, 0.05f);
+        const JPH::BodyID id = bodies.CreateAndAddBody(bodySettings, JPH::EActivation::Activate);
+        if (id.IsInvalid()) {
+            for (const auto& created : ragdoll.bodies) { bodies.RemoveBody(created); bodies.DestroyBody(created); }
+            return {};
+        }
+        ragdoll.bodies.push_back(id);
+    }
+
+    for (std::size_t i = 0; i < definition.segments.size(); ++i) {
+        const auto& segment = definition.segments[i];
+        if (segment.parentIndex < 0) continue;
+        const auto parentIndex = static_cast<std::size_t>(segment.parentIndex);
+        const Vec3 anchor = segment.position;
+        JPH::SwingTwistConstraintSettings settings;
+        settings.mSpace = JPH::EConstraintSpace::WorldSpace;
+        settings.mPosition1 = JPH::RVec3(anchor.x, anchor.y, anchor.z);
+        settings.mPosition2 = JPH::RVec3(anchor.x, anchor.y, anchor.z);
+        settings.mTwistAxis1 = JPH::Vec3::sAxisY();
+        settings.mPlaneAxis1 = JPH::Vec3::sAxisX();
+        settings.mTwistAxis2 = JPH::Vec3::sAxisY();
+        settings.mPlaneAxis2 = JPH::Vec3::sAxisX();
+        settings.mNormalHalfConeAngle = std::clamp(segment.swingLimitRadians, 0.05f, 1.55f);
+        settings.mPlaneHalfConeAngle = std::clamp(segment.swingLimitRadians, 0.05f, 1.55f);
+        settings.mTwistMinAngle = std::clamp(segment.twistMinRadians, -JPH::JPH_PI, 0.0f);
+        settings.mTwistMaxAngle = std::clamp(segment.twistMaxRadians, 0.0f, JPH::JPH_PI);
+        settings.mSwingMotorSettings = JPH::MotorSettings(
+            std::max(0.1f, definition.motorFrequency), std::max(0.0f, definition.motorDamping),
+            0.0f, std::max(0.1f, definition.motorTorque));
+        settings.mTwistMotorSettings = settings.mSwingMotorSettings;
+        auto* constraint = static_cast<JPH::SwingTwistConstraint*>(
+            bodies.CreateConstraint(&settings, ragdoll.bodies[parentIndex], ragdoll.bodies[i]));
+        if (!constraint) {
+            for (auto* joint : ragdoll.joints) { impl_->system.RemoveConstraint(joint); delete joint; }
+            for (const auto& id : ragdoll.bodies) { bodies.RemoveBody(id); bodies.DestroyBody(id); }
+            return {};
+        }
+        constraint->SetSwingMotorState(JPH::EMotorState::PositionAndVelocity);
+        constraint->SetTwistMotorState(JPH::EMotorState::PositionAndVelocity);
+        constraint->SetTargetOrientationCS(JPH::Quat::sIdentity());
+        impl_->system.AddConstraint(constraint);
+        ragdoll.joints.push_back(constraint);
+    }
+
+    std::uint32_t index;
+    if (impl_->freeRagdolls.empty()) {
+        index = static_cast<std::uint32_t>(impl_->ragdolls.size());
+        impl_->ragdolls.push_back({});
+    } else {
+        index = impl_->freeRagdolls.back();
+        impl_->freeRagdolls.pop_back();
+    }
+    auto& slot = impl_->ragdolls[index];
+    slot.bodies = std::move(ragdoll.bodies);
+    slot.joints = std::move(ragdoll.joints);
+    slot.alive = true;
+    return {index, slot.generation};
+}
+
+bool JoltPhysicsWorld::destroyRagdoll(JoltRagdollHandle handle) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size()) return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation) return false;
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    for (auto* joint : slot.joints) { impl_->system.RemoveConstraint(joint); delete joint; }
+    for (const auto& body : slot.bodies) { bodies.RemoveBody(body); bodies.DestroyBody(body); }
+    slot.joints.clear();
+    slot.bodies.clear();
+    slot.alive = false;
+    ++slot.generation;
+    impl_->freeRagdolls.push_back(handle.index);
+    return true;
+}
+
+bool JoltPhysicsWorld::setRagdollMotorsEnabled(JoltRagdollHandle handle, bool enabled) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size()) return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation) return false;
+    for (auto* joint : slot.joints) {
+        const auto state = enabled ? JPH::EMotorState::PositionAndVelocity : JPH::EMotorState::Off;
+        joint->SetSwingMotorState(state);
+        joint->SetTwistMotorState(state);
+    }
+    return true;
+}
+
+bool JoltPhysicsWorld::setRagdollPose(JoltRagdollHandle handle,
+                                     const std::vector<Quat>& localJointTargets) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size()) return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation ||
+        localJointTargets.size() != slot.joints.size()) return false;
+    for (std::size_t i = 0; i < slot.joints.size(); ++i) {
+        const Quat q = normalized(localJointTargets[i]);
+        if (!std::isfinite(q.x) || !std::isfinite(q.y) ||
+            !std::isfinite(q.z) || !std::isfinite(q.w)) return false;
+        slot.joints[i]->SetTargetOrientationCS(JPH::Quat(q.x, q.y, q.z, q.w));
+    }
+    return true;
+}
+
+bool JoltPhysicsWorld::setRagdollMotorStrength(JoltRagdollHandle handle, float frequency,
+                                                float damping, float maxTorque) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size() ||
+        !std::isfinite(frequency) || !std::isfinite(damping) || !std::isfinite(maxTorque) ||
+        frequency < 0.1f || damping < 0.0f || maxTorque < 0.1f) return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation) return false;
+    for (auto* joint : slot.joints) {
+        JPH::MotorSettings settings(frequency, damping, 0.0f, maxTorque);
+        joint->GetSwingMotorSettings() = settings;
+        joint->GetTwistMotorSettings() = settings;
+    }
+    return true;
+}
+
+bool JoltPhysicsWorld::getRagdollSegmentTransform(JoltRagdollHandle handle,
+                                                   std::size_t segmentIndex,
+                                                   Vec3& position, Quat& rotation) const {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size()) return false;
+    const auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation ||
+        segmentIndex >= slot.bodies.size()) return false;
+    JPH::RVec3 p;
+    JPH::Quat q;
+    impl_->system.GetBodyInterface().GetPositionAndRotation(slot.bodies[segmentIndex], p, q);
+    position = {static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ())};
+    rotation = fromJolt(q);
+    return true;
+}
+
+bool JoltPhysicsWorld::applyRagdollImpulse(JoltRagdollHandle handle,
+                                            std::size_t segmentIndex, Vec3 impulse) {
+    if (!isInitialized() || handle.index >= impl_->ragdolls.size() ||
+        !std::isfinite(impulse.x) || !std::isfinite(impulse.y) || !std::isfinite(impulse.z))
+        return false;
+    auto& slot = impl_->ragdolls[handle.index];
+    if (!slot.alive || slot.generation != handle.generation || segmentIndex >= slot.bodies.size())
+        return false;
+    impl_->system.GetBodyInterface().AddImpulse(slot.bodies[segmentIndex], toJolt(impulse));
+    return true;
+}
+
 
 } // namespace meshy
