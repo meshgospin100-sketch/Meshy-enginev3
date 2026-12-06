@@ -59,6 +59,49 @@ struct ScriptComponent {
     bool enabled = true;
 };
 
+enum class AssetKind : std::uint8_t { Generic = 0, Character = 1, Vehicle = 2, Prop = 3 };
+
+struct AssetComponent {
+    AssetKind kind = AssetKind::Generic;
+    std::string sourceAsset;
+    std::uint32_t schemaVersion = 1;
+};
+
+struct CharacterControllerComponent {
+    float capsuleRadius = 0.35f;
+    float capsuleHeight = 1.8f;
+    float walkSpeed = 4.5f;
+    float runSpeed = 7.0f;
+    float acceleration = 18.0f;
+    float airControl = 0.25f;
+    float jumpSpeed = 5.5f;
+    float stepHeight = 0.3f;
+    float slopeLimitDegrees = 48.0f;
+    Vec3 velocity{};
+    Vec3 moveInput{};
+    bool grounded = false;
+    bool canJump = true;
+    bool enabled = true;
+};
+
+struct VehicleComponent {
+    VehicleConfig config{};
+    VehicleInput input{};
+    VehicleState state{};
+    bool enabled = true;
+    bool playerControlled = false;
+};
+
+struct PropComponent {
+    Vec3 colliderHalfExtents{0.5f, 0.5f, 0.5f};
+    float mass = 0.0f;
+    float friction = 0.6f;
+    float restitution = 0.05f;
+    bool useGravity = true;
+    bool interactive = false;
+    bool staticCollider = true;
+};
+
 struct BoxColliderComponent {
     Vec3 halfExtents{0.5f, 0.5f, 0.5f};
     Vec3 centerOffset{};
