@@ -21,6 +21,7 @@ public:
     void shutdown();
     void resize(int width, int height);
     void beginFrame(float r = 0.12f, float g = 0.14f, float b = 0.18f, float a = 1.0f);
+    void setDirectionalLight(Vec3 direction, Vec3 color, float intensity, Vec3 ambientColor, float ambientIntensity);
 
     MeshHandle createMesh(const MeshData& mesh);
     bool destroyMesh(MeshHandle handle);
@@ -74,6 +75,16 @@ private:
     int pbrEmissiveLocation_ = -1;
     int pbrTextureLocation_ = -1;
     int pbrUseTextureLocation_ = -1;
+    int pbrLightDirectionLocation_ = -1;
+    int pbrLightColorLocation_ = -1;
+    int pbrLightIntensityLocation_ = -1;
+    int pbrAmbientColorLocation_ = -1;
+    int pbrAmbientIntensityLocation_ = -1;
+    Vec3 lightDirection_{-0.4f, 0.8f, 0.5f};
+    Vec3 lightColor_{1.0f, 0.96f, 0.90f};
+    Vec3 ambientColor_{0.48f, 0.58f, 0.72f};
+    float lightIntensity_ = 3.0f;
+    float ambientIntensity_ = 0.22f;
     int positionLocation_ = -1;
     int normalLocation_ = -1;
     int mvpLocation_ = -1;
