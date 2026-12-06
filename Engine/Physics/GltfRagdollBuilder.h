@@ -24,6 +24,14 @@ bool buildGltfRagdollSkinPalette(const GltfAsset& asset, std::size_t skinIndex,
                                   std::string* error = nullptr);
 
 // Samples imported GLB rotation tracks in the same topological order used by the rig builder.
+bool deformGltfPrimitivesWithRagdoll(const GltfAsset& asset, std::size_t skinIndex,
+                                    const JoltRagdollDefinition& definition,
+                                    JoltRagdollHandle ragdoll,
+                                    const JoltPhysicsWorld& physics,
+                                    std::vector<MeshData>& deformedMeshes,
+                                    std::string* error = nullptr);
+
+// Samples imported GLB rotation tracks in the same topological order used by the rig builder.
 bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
                            std::size_t animationIndex, float timeSeconds,
                            std::vector<Quat>& localJointTargets,
