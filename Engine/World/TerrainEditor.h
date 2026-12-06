@@ -52,6 +52,9 @@ public:
     std::vector<TerrainChunk> buildChunks(std::uint32_t chunkQuads) const;
     bool saveHeightmap(const std::string& path) const;
     bool loadHeightmap(const std::string& path);
+    // Complete terrain persistence: heightfield, material weights and foliage instances.
+    bool saveState(const std::string& path) const;
+    bool loadState(const std::string& path);
     bool exportHeightmapPgm(const std::string& path) const;
     bool importHeightmapPgm(const std::string& path);
     float groundHeight(float x, float z) const;
