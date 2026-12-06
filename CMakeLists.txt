@@ -19,6 +19,7 @@ add_library(meshy_engine STATIC
     Engine/Scene/GameObject.cpp
     Engine/ECS/Registry.cpp
     Engine/Physics/PhysicsWorld.cpp
+    Engine/Physics/VehiclePhysics.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
     Engine/World/RoadNetwork.cpp
@@ -54,6 +55,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     add_executable(physics_test Tests/physics_test.cpp)
     target_link_libraries(physics_test PRIVATE meshy_engine)
     add_test(NAME physics_test COMMAND physics_test)
+
+    add_executable(vehicle_physics_test Tests/vehicle_physics_test.cpp)
+    target_link_libraries(vehicle_physics_test PRIVATE meshy_engine)
+    add_test(NAME vehicle_physics_test COMMAND vehicle_physics_test)
 
     add_executable(renderer_test Tests/renderer_test.cpp)
     target_link_libraries(renderer_test PRIVATE meshy_engine)
@@ -100,6 +105,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         transform_test
         ecs_test
         physics_test
+        vehicle_physics_test
         renderer_test
         scene_serialization_test
         application_physics_test
