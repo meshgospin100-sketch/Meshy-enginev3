@@ -347,6 +347,8 @@ Java_com_meshy_engine_NativeBridge_nativeInit(JNIEnv*, jclass) {
     ready = false;
 
     if (!engine.initialize() || !renderer.initialize()) return;
+    renderer.setDirectionalLight({-0.42f, 0.82f, 0.38f}, {1.0f, 0.93f, 0.82f},
+                                 3.2f, {0.42f, 0.52f, 0.68f}, 0.24f);
     // The mixer is silent until gameplay queues a PCM clip.
     audioOutput.initialize();
 
