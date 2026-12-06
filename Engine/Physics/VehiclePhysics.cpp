@@ -191,7 +191,7 @@ void VehiclePhysics::step(float deltaSeconds,const VehicleGroundQuery& groundQue
             const float suspensionVelocity=dot(pointVelocity,-up);
             const float damping=suspensionVelocity<0.0f?
                 config_.compressionDamping:config_.reboundDamping;
-            suspensionForce[i]=std::max(0.0f,config_.springRate*compression[i]-
+            suspensionForce[i]=std::max(0.0f,config_.springRate*compression[i]+
                 damping*suspensionVelocity);
             wheel.inContact=true;
             wheel.contactPoint=hit.point;
