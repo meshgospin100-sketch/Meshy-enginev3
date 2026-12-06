@@ -27,12 +27,20 @@ public:
     bool removeObject(GameObject& object);
     bool setCharacterInput(Entity entity, Vec3 movement, bool jump, bool sprint = false);
     bool setVehicleInput(Entity entity, const VehicleInput& input);
+    bool attachCharacterRagdoll(GameObject& object, const JoltRagdollDefinition& definition);
+    bool setCharacterRagdollPose(Entity entity, const std::vector<Quat>& localJointTargets);
+    bool setCharacterRagdollMotorized(Entity entity, bool motorized);
+    bool balanceCharacterRagdoll(Entity entity, float strength, float angularDamping);
+    bool recoverCharacterRagdoll(Entity entity, float blend);
+    bool getCharacterRagdollSegment(Entity entity, std::size_t segmentIndex,
+                                    Vec3& position, Quat& rotation) const;
 
 private:
     Scene scene_;
     PhysicsWorld physics_;
     JoltPhysicsWorld joltPhysics_;
     std::unordered_map<std::uint64_t, VehiclePhysics> vehicleSimulations_;
+    std::unordered_map<std::uint64_t, JoltRagdollHandle> characterRagdolls_;
     bool initialized_ = false;
 };
 
