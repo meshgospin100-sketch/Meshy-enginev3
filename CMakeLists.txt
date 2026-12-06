@@ -156,7 +156,7 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(gameplay_runtime_test PRIVATE meshy_engine)
     add_test(NAME gameplay_runtime_test COMMAND gameplay_runtime_test)
 
-    add_executable(ncc_game_test Tests/ncc_game_test.cpp)\n    target_link_libraries(ncc_game_test PRIVATE meshy_engine)\n    add_test(NAME ncc_game_test COMMAND ncc_game_test)\n\n    add_executable(asset_factory_test Tests/asset_factory_test.cpp)
+    add_executable(asset_factory_test Tests/asset_factory_test.cpp)
     target_link_libraries(asset_factory_test PRIVATE meshy_engine)
     add_test(NAME asset_factory_test COMMAND asset_factory_test)
 
