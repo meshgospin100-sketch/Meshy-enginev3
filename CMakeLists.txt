@@ -94,6 +94,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(ecs_test PRIVATE meshy_engine)
     add_test(NAME ecs_test COMMAND ecs_test)
 
+    add_executable(gltf_ragdoll_builder_test Tests/gltf_ragdoll_builder_test.cpp)
+    target_link_libraries(gltf_ragdoll_builder_test PRIVATE meshy_engine)
+    add_test(NAME gltf_ragdoll_builder_test COMMAND gltf_ragdoll_builder_test)
+
     add_executable(jolt_physics_test Tests/jolt_physics_test.cpp)
     target_link_libraries(jolt_physics_test PRIVATE meshy_engine)
     add_test(NAME jolt_physics_test COMMAND jolt_physics_test)
@@ -160,6 +164,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         ecs_test
         physics_test
         jolt_physics_test
+        gltf_ragdoll_builder_test
         vehicle_physics_test
         renderer_test
         scene_serialization_test
