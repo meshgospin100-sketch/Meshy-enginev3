@@ -43,6 +43,14 @@ struct PhysicsBody {
     bool isStatic = false;
 };
 
+struct RaycastHit {
+    Vec3 point{};
+    Vec3 normal{0.0f, 1.0f, 0.0f};
+    float distance = 0.0f;
+    float friction = 0.6f;
+    BodyHandle body{};
+};
+
 struct Contact {
     BodyHandle first{};
     BodyHandle second{};
@@ -68,6 +76,7 @@ public:
     void applyImpulse(BodyHandle handle, Vec3 impulse);
     void step(float deltaSeconds);
     const std::vector<Contact>& contacts() const { return contacts_; }
+    bool raycast(Vec3 origin, Vec3 direction, float maxDistance, RaycastHit& hit) const;
 
     static Aabb bounds(const PhysicsBody& body);
     static bool overlaps(const Aabb& a, const Aabb& b);
