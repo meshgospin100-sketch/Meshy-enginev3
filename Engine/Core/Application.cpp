@@ -171,6 +171,22 @@ bool Application::attachCharacterRagdoll(GameObject& object,
     const JoltRagdollHandle handle = joltPhysics_.createRagdoll(definition);
     if (!handle) return false;
     characterRagdolls_.emplace(key, handle);
+    characterRagdollDefinitions_.emplace(key, definition);
+    return true;
+}
+
+
+bool Application::attachGltfCharacterRagdoll(GameObject& object, const GltfAsset& asset,
+                                              std::size_t skinIndex, Vec3 worldOffset,
+                                              float uniformScale, std::string* error) {
+    JoltRagdollDefinition definition;
+    if (!buildGltfRagdollDefinition(asset, skinIndex, worldOffset, uniformScale,
+                                    definition, error)) return false;
+    if (!attachCharacterRagdoll(object, definition)) {
+        if (error) *error = "Could not attach the generated GLB ragdoll to this scene object";
+        return false;
+    }
+    if (error) error->clear();
     return true;
 }
 
@@ -216,6 +232,23 @@ bool Application::getCharacterRagdollSegment(Entity entity, std::size_t segmentI
            joltPhysics_.getRagdollSegmentTransform(found->second, segmentIndex, position, rotation);
 }
 
+
+bool Application::getCharacterRagdollSkinPalette(Entity entity, const GltfAsset& asset,
+                                                  std::size_t skinIndex,
+                                                  std::vector<Mat4>& palette,
+                                                  std::string* error) const {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto handle = characterRagdolls_.find(key);
+    const auto definition = characterRagdollDefinitions_.find(key);
+    if (handle == characterRagdolls_.end() || definition == characterRagdollDefinitions_.end()) {
+        if (error) *error = "No physics ragdoll is attached to this entity";
+        return false;
+    }
+    return buildGltfRagdollSkinPalette(asset, skinIndex, definition->second,
+                                       handle->second, joltPhysics_, palette, error);
+}
+
 bool Application::attachRigidBody(GameObject& object, const RigidBodyDesc& description,
                                   bool drivesTransform) {
     if (scene_.find(object.entity()) != &object ||
@@ -241,6 +274,7 @@ bool Application::removeObject(GameObject& object) {
     if (ragdoll != characterRagdolls_.end()) {
         joltPhysics_.destroyRagdoll(ragdoll->second);
         characterRagdolls_.erase(ragdoll);
+        characterRagdollDefinitions_.erase(key);
     }
     return scene_.removeObject(&object);
 }
@@ -251,6 +285,7 @@ void Application::shutdown() {
     vehicleSimulations_.clear();
     for (const auto& entry : characterRagdolls_) joltPhysics_.destroyRagdoll(entry.second);
     characterRagdolls_.clear();
+    characterRagdollDefinitions_.clear();
     physics_ = PhysicsWorld{};
     joltPhysics_.shutdown();
     initialized_ = false;
