@@ -161,6 +161,61 @@ bool Application::setVehicleInput(Entity entity, const VehicleInput& input) {
     return true;
 }
 
+
+bool Application::attachCharacterRagdoll(GameObject& object,
+                                          const JoltRagdollDefinition& definition) {
+    if (!initialized_ || scene_.find(object.entity()) != &object) return false;
+    const std::uint64_t key = (static_cast<std::uint64_t>(object.entity().generation) << 32U) |
+                              static_cast<std::uint64_t>(object.entity().index);
+    if (characterRagdolls_.find(key) != characterRagdolls_.end()) return false;
+    const JoltRagdollHandle handle = joltPhysics_.createRagdoll(definition);
+    if (!handle) return false;
+    characterRagdolls_.emplace(key, handle);
+    return true;
+}
+
+bool Application::setCharacterRagdollPose(Entity entity,
+                                           const std::vector<Quat>& localJointTargets) {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto found = characterRagdolls_.find(key);
+    return found != characterRagdolls_.end() &&
+           joltPhysics_.setRagdollPose(found->second, localJointTargets);
+}
+
+bool Application::setCharacterRagdollMotorized(Entity entity, bool motorized) {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto found = characterRagdolls_.find(key);
+    return found != characterRagdolls_.end() &&
+           joltPhysics_.setRagdollMotorsEnabled(found->second, motorized);
+}
+
+bool Application::balanceCharacterRagdoll(Entity entity, float strength, float angularDamping) {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto found = characterRagdolls_.find(key);
+    return found != characterRagdolls_.end() &&
+           joltPhysics_.applyRagdollBalance(found->second, strength, angularDamping);
+}
+
+bool Application::recoverCharacterRagdoll(Entity entity, float blend) {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto found = characterRagdolls_.find(key);
+    return found != characterRagdolls_.end() &&
+           joltPhysics_.recoverRagdoll(found->second, blend);
+}
+
+bool Application::getCharacterRagdollSegment(Entity entity, std::size_t segmentIndex,
+                                              Vec3& position, Quat& rotation) const {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto found = characterRagdolls_.find(key);
+    return found != characterRagdolls_.end() &&
+           joltPhysics_.getRagdollSegmentTransform(found->second, segmentIndex, position, rotation);
+}
+
 bool Application::attachRigidBody(GameObject& object, const RigidBodyDesc& description,
                                   bool drivesTransform) {
     if (scene_.find(object.entity()) != &object ||
@@ -182,6 +237,11 @@ bool Application::removeObject(GameObject& object) {
     const std::uint64_t key = (static_cast<std::uint64_t>(object.entity().generation) << 32U) |
                               static_cast<std::uint64_t>(object.entity().index);
     vehicleSimulations_.erase(key);
+    const auto ragdoll = characterRagdolls_.find(key);
+    if (ragdoll != characterRagdolls_.end()) {
+        joltPhysics_.destroyRagdoll(ragdoll->second);
+        characterRagdolls_.erase(ragdoll);
+    }
     return scene_.removeObject(&object);
 }
 
@@ -189,6 +249,8 @@ void Application::shutdown() {
     if (!initialized_) return;
     scene_.clear();
     vehicleSimulations_.clear();
+    for (const auto& entry : characterRagdolls_) joltPhysics_.destroyRagdoll(entry.second);
+    characterRagdolls_.clear();
     physics_ = PhysicsWorld{};
     joltPhysics_.shutdown();
     initialized_ = false;
