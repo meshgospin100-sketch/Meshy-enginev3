@@ -16,6 +16,8 @@ public final class NativeBridge {
     public static native void nativeAddCharacter();
     public static native void nativeAddVehicle();
     public static native void nativeAddProp();
+    public static native void nativeSetCharacterInput(float x, float z, boolean jump, boolean sprint);
+    public static native void nativeSetVehicleInput(float throttle, float brake, float steering, float handbrake);
     public static native void nativeCreateTerrain();
     public static native void nativeRoadBegin();
     public static native void nativeRoadCancel();
