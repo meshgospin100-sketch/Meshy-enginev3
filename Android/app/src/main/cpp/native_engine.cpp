@@ -17,6 +17,7 @@
 #include "Editor/TransformGizmo.h"
 #include "Engine/Runtime/RuntimeSystems.h"
 #include "Engine/World/RoadNetwork.h"
+#include "Engine/World/TerrainEditor.h"
 #include <unordered_map>
 #include "Engine/Platform/Android/AndroidAudioOutput.h"
 #include "Engine/Renderer/Camera.h"
@@ -43,6 +44,7 @@ meshy::MeshHandle editorXAxisMesh{};
 meshy::MeshHandle editorZAxisMesh{};
 meshy::MeshData terrainMeshData;
 meshy::TerrainHeightfield terrainField;
+std::unique_ptr<meshy::TerrainEditor> terrainEditor;
 meshy::GameObject* terrainObject = nullptr;
 meshy::GameObject* cubeObject = nullptr;
 bool terrainCreated = false;
@@ -535,6 +537,7 @@ Java_com_meshy_engine_NativeBridge_nativeShutdown(JNIEnv*, jclass) {
     terrainCreated = false;
     terrainMeshData = {};
     terrainField = {};
+    terrainEditor.reset();
     for (ImportedDraw& draw : importedDraws) {
         if (draw.handle) renderer.destroyMesh(draw.handle);
     }
@@ -989,6 +992,7 @@ Java_com_meshy_engine_NativeBridge_nativeCreateTerrain(JNIEnv*, jclass) {
     if (terrainMesh) renderer.destroyMesh(terrainMesh);
     terrainStrokeActive = false;
     if (!terrainField.create(129, 129, terrainCellSize)) return;
+    terrainEditor = std::make_unique<meshy::TerrainEditor>(terrainField);
     terrainMeshData = terrainField.buildMesh();
     terrainMesh = renderer.createMesh(terrainMeshData);
     if (!terrainMesh) return;
@@ -1070,7 +1074,7 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
         terrainStrokeActive = false;
         return conformRoadsToTerrain() ? JNI_TRUE : JNI_FALSE;
     }
-    if (brush < 0 || brush > 3 || (phase != 0 && phase != 1)) return JNI_FALSE;
+    if (brush < 0 || brush > 12 || (phase != 0 && phase != 1) || !terrainEditor) return JNI_FALSE;
     const meshy::Ray ray = makeScreenRay(screenX, screenY, viewportWidth, viewportHeight);
     float gridX = 0.0f;
     float gridZ = 0.0f;
@@ -1087,10 +1091,17 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
         const auto sampleZ = static_cast<std::uint32_t>(std::clamp(
             std::lround(gridZ), 0L, static_cast<long>(terrainField.height() - 1)));
         terrainStrokeFlattenHeight = terrainField.heightAt(sampleX, sampleZ);
-        const auto selectedBrush = static_cast<meshy::TerrainBrush>(brush);
-        if (!terrainField.applyBrush(selectedBrush, gridX, gridZ,
-                                     radiusWorld / terrainCellSize,
-                                     strength, terrainStrokeFlattenHeight)) {
+        bool applied = false;
+        if (brush <= 3) {
+            const auto selectedBrush = static_cast<meshy::TerrainBrush>(brush);
+            applied = terrainField.applyBrush(selectedBrush, gridX, gridZ,
+                radiusWorld / terrainCellSize, strength, terrainStrokeFlattenHeight);
+        } else {
+            applied = terrainEditor->apply(static_cast<meshy::TerrainTool>(brush), gridX, gridZ,
+                radiusWorld / terrainCellSize, strength, terrainStrokeFlattenHeight,
+                static_cast<std::uint32_t>(elapsedSeconds * 1000.0f) + 1U);
+        }
+        if (!applied) {
             terrainStrokeActive = false;
             return JNI_FALSE;
         }
@@ -1105,13 +1116,17 @@ Java_com_meshy_engine_NativeBridge_nativeTerrainStroke(
     const float distance = std::sqrt(dx * dx + dz * dz);
     const float spacing = std::max(0.35f, radiusGrid * 0.22f);
     const int steps = std::max(1, static_cast<int>(std::ceil(distance / spacing)));
-    const meshy::TerrainBrush selectedBrush = static_cast<meshy::TerrainBrush>(brush);
     for (int step = 1; step <= steps; ++step) {
         const float t = static_cast<float>(step) / static_cast<float>(steps);
         const float x = terrainStrokeLastX + dx * t;
         const float z = terrainStrokeLastZ + dz * t;
-        if (!terrainField.applyBrush(selectedBrush, x, z, radiusGrid,
-                                     strength, terrainStrokeFlattenHeight)) return JNI_FALSE;
+        const bool applied = brush <= 3
+            ? terrainField.applyBrush(static_cast<meshy::TerrainBrush>(brush), x, z,
+                                      radiusGrid, strength, terrainStrokeFlattenHeight)
+            : terrainEditor->apply(static_cast<meshy::TerrainTool>(brush), x, z,
+                                   radiusGrid, strength, terrainStrokeFlattenHeight,
+                                   static_cast<std::uint32_t>(elapsedSeconds * 1000.0f) + static_cast<std::uint32_t>(step));
+        if (!applied) return JNI_FALSE;
     }
     terrainStrokeLastX = gridX;
     terrainStrokeLastZ = gridZ;
