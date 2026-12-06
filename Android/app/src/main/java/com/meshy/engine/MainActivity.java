@@ -226,6 +226,7 @@ public final class MainActivity extends Activity {
         toolsParams.setMargins(0, dp(62), dp(8), dp(8));
         root.addView(toolsScroll, toolsParams);
         toolsScroll.setVisibility(View.GONE);
+        toolsScroll.setVisibility(View.GONE);
 
         TextView hint = new TextView(this);
         hint.setText("DRAG: orbit   •   TWO FINGERS: pan / zoom   •   TAP: select");
