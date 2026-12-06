@@ -29,6 +29,24 @@ int main() {
     character.transform().setPosition({0.0f, 0.9f, 0.0f});
     assert(app.setCharacterInput(character.entity(), {1.0f, 0.0f, 0.0f}, false, true));
 
+    meshy::JoltRagdollDefinition ragdollDefinition;
+    meshy::JoltRagdollSegmentDesc pelvis;
+    pelvis.position = {0.0f, 1.0f, 0.0f};
+    pelvis.halfExtents = {0.18f, 0.22f, 0.12f};
+    pelvis.mass = 7.0f;
+    ragdollDefinition.segments.push_back(pelvis);
+    meshy::JoltRagdollSegmentDesc torso;
+    torso.parentIndex = 0;
+    torso.position = {0.0f, 1.5f, 0.0f};
+    torso.jointAnchor = {0.0f, 1.25f, 0.0f};
+    torso.halfExtents = {0.2f, 0.3f, 0.12f};
+    torso.mass = 5.0f;
+    ragdollDefinition.segments.push_back(torso);
+    assert(app.attachCharacterRagdoll(character, ragdollDefinition));
+    assert(app.setCharacterRagdollPose(character.entity(), {meshy::Quat{}}));
+    assert(app.balanceCharacterRagdoll(character.entity(), 1.5f, 0.2f));
+    assert(app.recoverCharacterRagdoll(character.entity(), 0.2f));
+
     meshy::VehicleAssetSettings vehicleSettings;
     vehicleSettings.playerControlled = true;
     auto& vehicle = meshy::AssetFactory::createVehicle(app.scene(), "Car", vehicleSettings);
@@ -45,7 +63,13 @@ int main() {
     assert(vehicleComponent);
     assert(std::isfinite(vehicleComponent->state.position.y));
     assert(std::isfinite(vehicleComponent->state.speedKph));
+    meshy::Vec3 ragdollPosition;
+    meshy::Quat ragdollRotation;
+    assert(app.getCharacterRagdollSegment(character.entity(), 0,
+                                          ragdollPosition, ragdollRotation));
+    assert(std::isfinite(ragdollPosition.y));
 
+    assert(app.removeObject(character));
     assert(app.removeObject(prop));
     app.shutdown();
     return 0;
