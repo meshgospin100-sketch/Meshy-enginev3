@@ -8,6 +8,7 @@
 int main() {
     meshy::Application app;
     assert(app.initialize());
+    assert(app.advancedPhysics().isInitialized());
 
     auto& floor = app.scene().createObject("Ground");
     meshy::RigidBodyDesc ground;
