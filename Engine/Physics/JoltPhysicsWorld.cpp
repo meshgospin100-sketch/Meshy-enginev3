@@ -299,7 +299,7 @@ JoltRagdollHandle JoltPhysicsWorld::createRagdoll(const JoltRagdollDefinition& d
         const auto& segment = definition.segments[i];
         if (segment.parentIndex < 0) continue;
         const auto parentIndex = static_cast<std::size_t>(segment.parentIndex);
-        const Vec3 anchor = segment.position;
+        const Vec3 anchor = segment.jointAnchor;
         JPH::SwingTwistConstraintSettings settings;
         settings.mSpace = JPH::EConstraintSpace::WorldSpace;
         settings.mPosition1 = JPH::RVec3(anchor.x, anchor.y, anchor.z);
