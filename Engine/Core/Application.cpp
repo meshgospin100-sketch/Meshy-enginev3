@@ -6,6 +6,20 @@
 #include <algorithm>
 
 namespace meshy {
+namespace {
+Vec3 eulerFromQuaternion(Quat q) {
+    q = normalized(q);
+    const float sinr = 2.0f * (q.w*q.x + q.y*q.z);
+    const float cosr = 1.0f - 2.0f * (q.x*q.x + q.y*q.y);
+    const float sinp = 2.0f * (q.w*q.y - q.z*q.x);
+    const float siny = 2.0f * (q.w*q.z + q.x*q.y);
+    const float cosy = 1.0f - 2.0f * (q.y*q.y + q.z*q.z);
+    return {degrees(std::atan2(sinr, cosr)),
+            degrees(std::asin(std::clamp(sinp, -1.0f, 1.0f))),
+            degrees(std::atan2(siny, cosy))};
+}
+}
+
 
 bool Application::initialize() {
     if (initialized_) return true;
@@ -109,6 +123,7 @@ void Application::update(float deltaSeconds) {
             simulation.step(dt, query);
             vehicle.state = simulation.state();
             object->transform().setPosition(vehicle.state.position);
+            object->transform().setRotation(eulerFromQuaternion(vehicle.state.orientation));
         });
 
     scene_.synchronizeEcs();
