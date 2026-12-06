@@ -33,8 +33,6 @@ bool Application::initialize() {
 void Application::update(float deltaSeconds) {
     if (!initialized_ || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f) return;
     const float dt = std::min(deltaSeconds, 0.1f);
-    joltPhysics_.step(dt);
-
     scene_.registry().each<PropComponent>(
         [this](Entity entity, PropComponent& prop) {
             if (scene_.registry().has<PhysicsBodyComponent>(entity)) return;
@@ -59,6 +57,19 @@ void Application::update(float deltaSeconds) {
                 }
             }
         });
+
+    for (const auto& object : scene_.objects()) {
+        if (!object) continue;
+        const Entity entity = object->entity();
+        const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                                  static_cast<std::uint64_t>(entity.index);
+        const auto proxy = joltStaticBodies_.find(key);
+        if (proxy != joltStaticBodies_.end()) {
+            joltPhysics_.setTransform(proxy->second, object->transform().worldPosition(),
+                                      quaternionFromEuler(object->transform().rotation()));
+        }
+    }
+    joltPhysics_.step(dt);
 
     physics_.step(dt);
 
