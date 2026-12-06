@@ -78,7 +78,7 @@ struct JoltPhysicsWorld::Impl {
     };
     struct RagdollSlot {
         std::vector<JPH::BodyID> bodies;
-        std::vector<JPH::SwingTwistConstraint*> joints;
+        std::vector<JPH::Ref<JPH::SwingTwistConstraint>> joints;
         std::uint32_t generation = 0;
         bool alive = false;
     };
@@ -134,10 +134,9 @@ void JoltPhysicsWorld::shutdown() {
     }
     for (auto& ragdoll : impl_->ragdolls) {
         if (!ragdoll.alive) continue;
-        for (auto* joint : ragdoll.joints) {
-            impl_->system.RemoveConstraint(joint);
-            delete joint;
-        }
+        for (const auto& joint : ragdoll.joints)
+            impl_->system.RemoveConstraint(joint.GetPtr());
+        ragdoll.joints.clear();
         for (const auto& body : ragdoll.bodies) {
             bodies.RemoveBody(body);
             bodies.DestroyBody(body);
@@ -329,18 +328,21 @@ JoltRagdollHandle JoltPhysicsWorld::createRagdoll(const JoltRagdollDefinition& d
             std::max(0.1f, definition.motorFrequency), std::max(0.0f, definition.motorDamping),
             0.0f, std::max(0.1f, definition.motorTorque));
         settings.mTwistMotorSettings = settings.mSwingMotorSettings;
-        auto* constraint = static_cast<JPH::SwingTwistConstraint*>(
-            bodies.CreateConstraint(&settings, ragdoll.bodies[parentIndex], ragdoll.bodies[i]));
-        if (!constraint) {
-            for (auto* joint : ragdoll.joints) { impl_->system.RemoveConstraint(joint); delete joint; }
+        JPH::Ref<JPH::SwingTwistConstraint> constraint =
+            static_cast<JPH::SwingTwistConstraint*>(
+                bodies.CreateConstraint(&settings, ragdoll.bodies[parentIndex], ragdoll.bodies[i]));
+        if (constraint == nullptr) {
+            for (const auto& joint : ragdoll.joints)
+                impl_->system.RemoveConstraint(joint.GetPtr());
+            ragdoll.joints.clear();
             for (const auto& id : ragdoll.bodies) { bodies.RemoveBody(id); bodies.DestroyBody(id); }
             return {};
         }
         constraint->SetSwingMotorState(JPH::EMotorState::PositionAndVelocity);
         constraint->SetTwistMotorState(JPH::EMotorState::PositionAndVelocity);
         constraint->SetTargetOrientationCS(JPH::Quat::sIdentity());
-        impl_->system.AddConstraint(constraint);
-        ragdoll.joints.push_back(constraint);
+        impl_->system.AddConstraint(constraint.GetPtr());
+        ragdoll.joints.push_back(std::move(constraint));
     }
 
     std::uint32_t index;
@@ -363,7 +365,7 @@ bool JoltPhysicsWorld::destroyRagdoll(JoltRagdollHandle handle) {
     auto& slot = impl_->ragdolls[handle.index];
     if (!slot.alive || slot.generation != handle.generation) return false;
     JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
-    for (auto* joint : slot.joints) { impl_->system.RemoveConstraint(joint); delete joint; }
+    for (const auto& joint : slot.joints) impl_->system.RemoveConstraint(joint.GetPtr());
     for (const auto& body : slot.bodies) { bodies.RemoveBody(body); bodies.DestroyBody(body); }
     slot.joints.clear();
     slot.bodies.clear();
@@ -407,7 +409,7 @@ bool JoltPhysicsWorld::setRagdollMotorStrength(JoltRagdollHandle handle, float f
         frequency < 0.1f || damping < 0.0f || maxTorque < 0.1f) return false;
     auto& slot = impl_->ragdolls[handle.index];
     if (!slot.alive || slot.generation != handle.generation) return false;
-    for (auto* joint : slot.joints) {
+    for (const auto& joint : slot.joints) {
         JPH::MotorSettings settings(frequency, damping, 0.0f, maxTorque);
         joint->GetSwingMotorSettings() = settings;
         joint->GetTwistMotorSettings() = settings;
@@ -469,7 +471,8 @@ bool JoltPhysicsWorld::recoverRagdoll(JoltRagdollHandle handle, float blend) {
     auto& slot = impl_->ragdolls[handle.index];
     if (!slot.alive || slot.generation != handle.generation) return false;
     const float alpha = std::clamp(blend, 0.0f, 1.0f);
-    for (auto* joint : slot.joints) {
+    for (const auto& jointRef : slot.joints) {
+        auto* joint = jointRef.GetPtr();
         joint->SetSwingMotorState(JPH::EMotorState::PositionAndVelocity);
         joint->SetTwistMotorState(JPH::EMotorState::PositionAndVelocity);
         const JPH::Quat current = joint->GetRotationInConstraintSpace();
