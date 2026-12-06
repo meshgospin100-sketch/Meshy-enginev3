@@ -33,6 +33,9 @@ public:
                                     std::size_t skinIndex, Vec3 worldOffset, float uniformScale,
                                     std::string* error = nullptr);
     bool setCharacterRagdollPose(Entity entity, const std::vector<Quat>& localJointTargets);
+    bool driveCharacterRagdollAnimation(Entity entity, const GltfAsset& asset,
+                                        std::size_t skinIndex, std::size_t animationIndex,
+                                        float timeSeconds, std::string* error = nullptr);
     bool setCharacterRagdollMotorized(Entity entity, bool motorized);
     bool balanceCharacterRagdoll(Entity entity, float strength, float angularDamping);
     bool recoverCharacterRagdoll(Entity entity, float blend);
