@@ -3,6 +3,7 @@
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Physics/VehiclePhysics.h"
 #include "Engine/Scene/Scene.h"
+#include <unordered_map>
 
 namespace meshy {
 
@@ -27,6 +28,7 @@ public:
 private:
     Scene scene_;
     PhysicsWorld physics_;
+    std::unordered_map<std::uint64_t, VehiclePhysics> vehicleSimulations_;
     bool initialized_ = false;
 };
 
