@@ -87,6 +87,9 @@ public final class MainActivity extends Activity {
         actions.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
         addButton(actions, "+ Cube", () -> queueNative(NativeBridge::nativeAddCube, true));
+        addButton(actions, "+ Character", () -> queueNative(NativeBridge::nativeAddCharacter, true));
+        addButton(actions, "+ Vehicle", () -> queueNative(NativeBridge::nativeAddVehicle, true));
+        addButton(actions, "+ Prop", () -> queueNative(NativeBridge::nativeAddProp, true));
         addButton(actions, "Import GLB", this::chooseGlbFile);
         addButton(actions, "Import WAV", this::chooseWavFile);
         addButton(actions, "Script", this::showScriptEditor);
