@@ -167,6 +167,8 @@ public:
                     float radius, float strength, float flattenHeight = 0.0f);
     MeshData buildMesh() const;
     float heightAt(std::uint32_t x, std::uint32_t z) const;
+    bool setHeight(std::uint32_t x, std::uint32_t z, float value);
+    float cellSize() const { return cellSize_; }
     std::uint32_t width() const { return width_; }
     std::uint32_t height() const { return height_; }
 private:
