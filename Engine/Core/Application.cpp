@@ -49,6 +49,15 @@ void Application::update(float deltaSeconds) {
             desc.useGravity = prop.useGravity;
             const BodyHandle handle = physics_.createBody(desc);
             scene_.registry().emplace<PhysicsBodyComponent>(entity, PhysicsBodyComponent{handle, true});
+            if (desc.mass <= 0.0f && joltPhysics_.isInitialized()) {
+                const JoltBodyHandle proxy = joltPhysics_.createBox(
+                    desc.position, desc.halfExtents, 0.0f, desc.friction, desc.restitution, false);
+                if (proxy) {
+                    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                                              static_cast<std::uint64_t>(entity.index);
+                    joltStaticBodies_[key] = proxy;
+                }
+            }
         });
 
     physics_.step(dt);
@@ -291,6 +300,16 @@ bool Application::attachRigidBody(GameObject& object, const RigidBodyDesc& descr
     const BodyHandle body = physics_.createBody(description);
     scene_.registry().emplace<PhysicsBodyComponent>(
         object.entity(), PhysicsBodyComponent{body, drivesTransform});
+    if (description.mass <= 0.0f && joltPhysics_.isInitialized()) {
+        const JoltBodyHandle proxy = joltPhysics_.createBox(
+            description.position, description.halfExtents, 0.0f,
+            description.friction, description.restitution, false);
+        if (proxy) {
+            const std::uint64_t key = (static_cast<std::uint64_t>(object.entity().generation) << 32U) |
+                                      static_cast<std::uint64_t>(object.entity().index);
+            joltStaticBodies_[key] = proxy;
+        }
+    }
     return true;
 }
 
@@ -303,6 +322,11 @@ bool Application::removeObject(GameObject& object) {
     const std::uint64_t key = (static_cast<std::uint64_t>(object.entity().generation) << 32U) |
                               static_cast<std::uint64_t>(object.entity().index);
     vehicleSimulations_.erase(key);
+    const auto staticProxy = joltStaticBodies_.find(key);
+    if (staticProxy != joltStaticBodies_.end()) {
+        joltPhysics_.destroyBody(staticProxy->second);
+        joltStaticBodies_.erase(staticProxy);
+    }
     const auto ragdoll = characterRagdolls_.find(key);
     if (ragdoll != characterRagdolls_.end()) {
         joltPhysics_.destroyRagdoll(ragdoll->second);
@@ -319,6 +343,8 @@ void Application::shutdown() {
     for (const auto& entry : characterRagdolls_) joltPhysics_.destroyRagdoll(entry.second);
     characterRagdolls_.clear();
     characterRagdollDefinitions_.clear();
+    for (const auto& entry : joltStaticBodies_) joltPhysics_.destroyBody(entry.second);
+    joltStaticBodies_.clear();
     physics_ = PhysicsWorld{};
     joltPhysics_.shutdown();
     initialized_ = false;
