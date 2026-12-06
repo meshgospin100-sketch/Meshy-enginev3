@@ -113,6 +113,7 @@ bool JoltPhysicsWorld::initialize(Vec3 gravity) {
         return false;
 
     initializeJoltTypes();
+    impl_->jobSystem.Init(2048);
     impl_->system.Init(4096, 0, 8192, 4096, impl_->broadPhaseLayers,
                        impl_->objectVsBroadPhase, impl_->objectLayerPair);
     impl_->system.SetGravity(toJolt(gravity));
