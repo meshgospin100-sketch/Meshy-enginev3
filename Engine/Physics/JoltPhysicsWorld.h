@@ -18,6 +18,7 @@ struct JoltRagdollSegmentDesc {
     std::int32_t parentIndex = -1;
     Vec3 position{};
     Vec3 jointAnchor{};
+    Vec3 jointAnchorLocal{};
     Vec3 halfExtents{0.12f, 0.25f, 0.12f};
     Quat rotation{};
     float mass = 4.0f;
