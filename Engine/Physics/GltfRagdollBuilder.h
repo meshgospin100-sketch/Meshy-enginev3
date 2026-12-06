@@ -15,4 +15,10 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
                                 JoltRagdollDefinition& destination,
                                 std::string* error = nullptr);
 
+// Samples imported GLB rotation tracks in the same topological order used by the rig builder.
+bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
+                           std::size_t animationIndex, float timeSeconds,
+                           std::vector<Quat>& localJointTargets,
+                           std::string* error = nullptr);
+
 } // namespace meshy
