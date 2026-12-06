@@ -2,6 +2,7 @@
 
 #include <string>
 #include "Engine/Scene/Scene.h"
+#include "Engine/ECS/Component.h"
 
 namespace meshy {
 
