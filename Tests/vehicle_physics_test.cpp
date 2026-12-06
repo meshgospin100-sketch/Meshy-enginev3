@@ -31,9 +31,11 @@ int main() {
     assert(vehicle.state().speedKph>1.0f);
     assert(vehicle.state().engineRpm>=vehicle.config().engineIdleRpm);
 
+    const float speedBeforeBraking=vehicle.state().speedKph;
     vehicle.setInput({0.0f,1.0f,0.0f,0.0f});
     for(int i=0;i<120;++i) vehicle.step(1.0f/60.0f,flatGround);
-    assert(vehicle.state().speedKph<25.0f);
+    assert(vehicle.state().speedKph<speedBeforeBraking);
+    assert(vehicle.state().speedKph<speedBeforeBraking*0.75f);
 
     vehicle.setInput({0.0f,0.0f,0.8f,0.0f});
     for(int i=0;i<60;++i) vehicle.step(1.0f/60.0f,flatGround);
