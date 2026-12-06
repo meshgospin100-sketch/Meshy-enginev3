@@ -23,6 +23,8 @@ Vec3 eulerFromQuaternion(Quat q) {
 
 bool Application::initialize() {
     if (initialized_) return true;
+    if (!joltPhysics_.initialize())
+        Logger::warning("Jolt physics backend could not initialize; legacy physics remains available");
     initialized_ = true;
     Logger::info("Application initialized");
     return true;
@@ -31,6 +33,7 @@ bool Application::initialize() {
 void Application::update(float deltaSeconds) {
     if (!initialized_ || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f) return;
     const float dt = std::min(deltaSeconds, 0.1f);
+    joltPhysics_.step(dt);
 
     scene_.registry().each<PropComponent>(
         [this](Entity entity, PropComponent& prop) {
@@ -187,6 +190,7 @@ void Application::shutdown() {
     scene_.clear();
     vehicleSimulations_.clear();
     physics_ = PhysicsWorld{};
+    joltPhysics_.shutdown();
     initialized_ = false;
     Logger::info("Application shutdown");
 }
