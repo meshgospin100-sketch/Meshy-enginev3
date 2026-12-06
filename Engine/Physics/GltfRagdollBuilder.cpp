@@ -118,8 +118,13 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
         Vec3 from = jointPositions[i];
         Vec3 to = jointPositions[i];
         if (child != UINT32_MAX) to = jointPositions[child];
-        else if (parent >= 0) from = jointPositions[static_cast<std::size_t>(parent)];
-        else to = from + Vec3{0.0f, 0.2f * uniformScale, 0.0f};
+        else if (parent >= 0) {
+            const Vec3 parentPosition = jointPositions[static_cast<std::size_t>(parent)];
+            const Vec3 outward = normalized(from - parentPosition);
+            to = from + outward * (0.16f * uniformScale);
+        } else {
+            to = from + Vec3{0.0f, 0.2f * uniformScale, 0.0f};
+        }
 
         Vec3 axis = to - from;
         float boneLength = length(axis);
