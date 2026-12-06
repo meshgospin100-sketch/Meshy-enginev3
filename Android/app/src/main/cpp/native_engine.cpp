@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Engine/Assets/GltfImporter.h"
+#include "Engine/Assets/AssetFactory.h"
 
 #include "Engine/Core/Engine.h"
 #include "Engine/Core/Logger.h"
@@ -557,6 +558,45 @@ Java_com_meshy_engine_NativeBridge_nativeAddCube(JNIEnv*, jclass) {
     nextObjectOffset += 1.8f;
     editor->select(&object);
     engine.application().scene().synchronizeEcs();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeAddCharacter(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    meshy::CharacterAssetSettings settings;
+    auto& object = meshy::AssetFactory::createCharacter(
+        engine.application().scene(), "Character " + std::to_string(engine.application().scene().objects().size()), settings);
+    object.transform().setPosition({nextObjectOffset, 0.9f, 0.0f});
+    nextObjectOffset += 2.0f;
+    editor->select(&object);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeAddVehicle(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    meshy::VehicleAssetSettings settings;
+    settings.playerControlled = true;
+    auto& object = meshy::AssetFactory::createVehicle(
+        engine.application().scene(), "Vehicle " + std::to_string(engine.application().scene().objects().size()), settings);
+    object.transform().setPosition({nextObjectOffset, 0.85f, 0.0f});
+    engine.application().scene().registry().get<meshy::VehicleComponent>(object.entity()).state.position =
+        object.transform().position();
+    nextObjectOffset += 3.5f;
+    editor->select(&object);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_meshy_engine_NativeBridge_nativeAddProp(JNIEnv*, jclass) {
+    if (!ready || !editor) return;
+    meshy::PropAssetSettings settings;
+    settings.physics.mass = 12.0f;
+    settings.physics.interactive = true;
+    settings.physics.staticCollider = false;
+    auto& object = meshy::AssetFactory::createProp(
+        engine.application().scene(), "Physics Prop " + std::to_string(engine.application().scene().objects().size()), settings);
+    object.transform().setPosition({nextObjectOffset, 1.0f, 0.0f});
+    nextObjectOffset += 1.8f;
+    editor->select(&object);
 }
 
 extern "C" JNIEXPORT void JNICALL
