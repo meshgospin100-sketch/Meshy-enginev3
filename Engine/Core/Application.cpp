@@ -3,6 +3,7 @@
 #include "Engine/ECS/Component.h"
 
 #include <cmath>
+#include <algorithm>
 
 namespace meshy {
 
@@ -15,10 +16,26 @@ bool Application::initialize() {
 
 void Application::update(float deltaSeconds) {
     if (!initialized_ || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f) return;
-    physics_.step(deltaSeconds);
+    const float dt = std::min(deltaSeconds, 0.1f);
 
-    // Physics owns the simulation state; opted-in ECS entities receive the
-    // resulting world-space body position before scene transforms are synced.
+    scene_.registry().each<PropComponent>(
+        [this](Entity entity, PropComponent& prop) {
+            if (scene_.registry().has<PhysicsBodyComponent>(entity)) return;
+            GameObject* object = scene_.find(entity);
+            if (!object) return;
+            RigidBodyDesc desc;
+            desc.position = object->transform().worldPosition();
+            desc.halfExtents = prop.colliderHalfExtents;
+            desc.mass = prop.staticCollider ? 0.0f : std::max(prop.mass, 0.001f);
+            desc.friction = prop.friction;
+            desc.restitution = prop.restitution;
+            desc.useGravity = prop.useGravity;
+            const BodyHandle handle = physics_.createBody(desc);
+            scene_.registry().emplace<PhysicsBodyComponent>(entity, PhysicsBodyComponent{handle, true});
+        });
+
+    physics_.step(dt);
+
     scene_.registry().each<PhysicsBodyComponent>(
         [this](Entity entity, PhysicsBodyComponent& component) {
             if (!component.drivesTransform) return;
@@ -26,7 +43,100 @@ void Application::update(float deltaSeconds) {
             GameObject* object = scene_.find(entity);
             if (body && object) object->transform().setPosition(body->position);
         });
+
+    scene_.registry().each<CharacterControllerComponent>(
+        [this, dt](Entity entity, CharacterControllerComponent& character) {
+            GameObject* object = scene_.find(entity);
+            if (!object || !character.enabled) return;
+            Vec3 velocity = character.velocity;
+            Vec3 input = character.moveInput;
+            input.y = 0.0f;
+            const float inputLength = length(input);
+            if (inputLength > 1.0f) input = input / inputLength;
+            const float speed = character.sprinting ? character.runSpeed : character.walkSpeed;
+            const Vec3 desired{input.x * speed, velocity.y, input.z * speed};
+            const float control = character.grounded ? character.acceleration : character.acceleration * character.airControl;
+            const float blend = std::clamp(control * dt, 0.0f, 1.0f);
+            velocity.x += (desired.x - velocity.x) * blend;
+            velocity.z += (desired.z - velocity.z) * blend;
+            velocity.y -= 9.81f * dt;
+            Vec3 position = object->transform().position() + velocity * dt;
+
+            RaycastHit ground;
+            const Vec3 rayOrigin{position.x, position.y + 0.1f, position.z};
+            const float halfHeight = character.capsuleHeight * 0.5f;
+            if (physics_.raycast(rayOrigin, {0.0f, -1.0f, 0.0f},
+                                 halfHeight + character.stepHeight + 0.2f, ground) &&
+                ground.normal.y >= std::cos(radians(character.slopeLimitDegrees))) {
+                const float targetY = ground.point.y + halfHeight;
+                if (position.y <= targetY + character.stepHeight && velocity.y <= 0.0f) {
+                    position.y = targetY;
+                    velocity.y = 0.0f;
+                    character.grounded = true;
+                } else character.grounded = false;
+            } else character.grounded = false;
+            character.velocity = velocity;
+            object->transform().setPosition(position);
+        });
+
+    scene_.registry().each<VehicleComponent>(
+        [this, dt](Entity entity, VehicleComponent& vehicle) {
+            GameObject* object = scene_.find(entity);
+            if (!object || !vehicle.enabled) return;
+            VehiclePhysics simulation(vehicle.config);
+            simulation.state() = vehicle.state;
+            simulation.state().position = object->transform().position();
+            const float halfTrack = vehicle.config.trackWidth * 0.5f;
+            const float halfWheelbase = vehicle.config.wheelbase * 0.5f;
+            const float mountY = -std::max(vehicle.config.centerOfMassHeight * 0.35f, 0.12f);
+            const Vec3 mounts[4]{{-halfTrack,mountY,halfWheelbase},
+                                 {halfTrack,mountY,halfWheelbase},
+                                 {-halfTrack,mountY,-halfWheelbase},
+                                 {halfTrack,mountY,-halfWheelbase}};
+            for (std::size_t i = 0; i < 4; ++i)
+                simulation.state().wheels[i].connectionLocal = mounts[i];
+            simulation.setInput(vehicle.input);
+            const VehicleGroundQuery query = [this](Vec3 origin, Vec3 direction, float maxDistance,
+                                                     VehicleGroundHit& hit) {
+                RaycastHit worldHit;
+                if (!physics_.raycast(origin, direction, maxDistance, worldHit)) return false;
+                hit.point = worldHit.point;
+                hit.normal = worldHit.normal;
+                hit.distance = worldHit.distance;
+                hit.friction = worldHit.friction;
+                return true;
+            };
+            simulation.step(dt, query);
+            vehicle.state = simulation.state();
+            object->transform().setPosition(vehicle.state.position);
+        });
+
     scene_.synchronizeEcs();
+}
+
+bool Application::setCharacterInput(Entity entity, Vec3 movement, bool jump, bool sprint) {
+    auto* character = scene_.registry().tryGet<CharacterControllerComponent>(entity);
+    if (!character || !character->enabled) return false;
+    movement.y = 0.0f;
+    const float magnitude = length(movement);
+    if (magnitude > 1.0f) movement = movement / magnitude;
+    character->moveInput = movement;
+    character->sprinting = sprint;
+    if (jump && character->grounded && character->canJump) {
+        character->velocity.y = character->jumpSpeed;
+        character->grounded = false;
+    }
+    return true;
+}
+
+bool Application::setVehicleInput(Entity entity, const VehicleInput& input) {
+    auto* vehicle = scene_.registry().tryGet<VehicleComponent>(entity);
+    if (!vehicle || !vehicle->enabled) return false;
+    vehicle->input.throttle = std::clamp(input.throttle, -1.0f, 1.0f);
+    vehicle->input.brake = std::clamp(input.brake, 0.0f, 1.0f);
+    vehicle->input.steering = std::clamp(input.steering, -1.0f, 1.0f);
+    vehicle->input.handbrake = std::clamp(input.handbrake, 0.0f, 1.0f);
+    return true;
 }
 
 bool Application::attachRigidBody(GameObject& object, const RigidBodyDesc& description,
