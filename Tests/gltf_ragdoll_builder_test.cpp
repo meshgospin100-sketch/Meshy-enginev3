@@ -25,6 +25,16 @@ int main() {
     skin.jointNodeIndices = {2, 0, 1}; // Deliberately not in hierarchy order.
     skin.inverseBindMatrices.resize(3, meshy::Mat4::identity());
     asset.skins.push_back(skin);
+    meshy::AnimationClip walk;
+    walk.name = "MotorTest";
+    walk.duration = 1.0f;
+    meshy::AnimationTrack spineRotation;
+    spineRotation.bone = 1;
+    spineRotation.path = meshy::AnimationPath::Rotation;
+    spineRotation.keys = {{0.0f, {0.0f, 0.0f, 0.0f}},
+                          {1.0f, {0.0f, 25.0f, 0.0f}}};
+    walk.tracks.push_back(spineRotation);
+    asset.animations.push_back(walk);
 
     meshy::JoltRagdollDefinition definition;
     std::string error;
@@ -35,6 +45,10 @@ int main() {
     assert(definition.segments[1].parentIndex == 0);
     assert(definition.segments[2].parentIndex == 1);
     assert(std::abs(definition.segments[0].jointAnchor.x - 3.0f) < 0.001f);
+    std::vector<meshy::Quat> sampledPose;
+    assert(meshy::sampleGltfRagdollPose(asset, 0, 0, 0.5f, sampledPose, &error));
+    assert(sampledPose.size() == 3);
+    assert(std::abs(sampledPose[1].y) > 0.01f);
 
     meshy::JoltPhysicsWorld physics;
     assert(physics.initialize());
@@ -45,7 +59,7 @@ int main() {
 
     assert(physics.setRagdollMotorsEnabled(ragdoll, true));
     assert(physics.setRagdollMotorStrength(ragdoll, 4.0f, 0.9f, 140.0f));
-    assert(physics.setRagdollPose(ragdoll, {meshy::Quat{}, meshy::Quat{}}));
+    assert(physics.setRagdollPose(ragdoll, {sampledPose[1], sampledPose[2]}));
     assert(physics.applyRagdollBalance(ragdoll, 2.0f, 0.2f));
     assert(physics.recoverRagdoll(ragdoll, 0.25f));
     assert(physics.applyRagdollImpulse(ragdoll, 1, {0.5f, 0.0f, 0.0f}));
