@@ -1,5 +1,7 @@
 #include "Engine/Assets/AssetFactory.h"
 #include "Engine/ECS/Component.h"
+#include "Engine/Scene/SceneSerializer.h"
+#include <cstdio>
 
 #include <cassert>
 #include <cmath>
@@ -40,5 +42,20 @@ int main() {
     assert(propComponent && propComponent->interactive && !propComponent->staticCollider);
     assert(scene.registry().has<meshy::BoxColliderComponent>(prop.entity()));
     assert(scene.objects().size() == 3);
+
+    const char* file = "asset_factory_roundtrip.mshy";
+    std::string error;
+    assert(meshy::SceneSerializer::save(scene, file, &error));
+    meshy::Scene restored;
+    assert(meshy::SceneSerializer::load(restored, file, &error));
+    assert(restored.objects().size() == 3);
+    const auto* restoredCharacter = restored.registry().tryGet<meshy::CharacterControllerComponent>(restored.objects()[0]->entity());
+    const auto* restoredVehicle = restored.registry().tryGet<meshy::VehicleComponent>(restored.objects()[1]->entity());
+    const auto* restoredProp = restored.registry().tryGet<meshy::PropComponent>(restored.objects()[2]->entity());
+    assert(restoredCharacter && std::abs(restoredCharacter->walkSpeed - 5.25f) < 0.001f);
+    assert(restoredVehicle && restoredVehicle->playerControlled);
+    assert(std::abs(restoredVehicle->config.mass - 1550.0f) < 0.001f);
+    assert(restoredProp && restoredProp->interactive && std::abs(restoredProp->mass - 12.0f) < 0.001f);
+    std::remove(file);
     return 0;
 }
