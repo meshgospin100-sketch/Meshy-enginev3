@@ -45,6 +45,8 @@ GameObject& AssetFactory::createVehicle(Scene& scene, const std::string& name,
     vehicle.config.wheelbase = std::clamp(std::isfinite(vehicle.config.wheelbase) ? vehicle.config.wheelbase : 2.65f, 0.5f, 12.0f);
     vehicle.config.trackWidth = std::clamp(std::isfinite(vehicle.config.trackWidth) ? vehicle.config.trackWidth : 1.58f, 0.5f, 8.0f);
     vehicle.config.suspensionRestLength = std::clamp(std::isfinite(vehicle.config.suspensionRestLength) ? vehicle.config.suspensionRestLength : 0.32f, 0.05f, 1.5f);
+    if (std::abs(object.transform().position().y) < 1.0e-4f)
+        object.transform().setPosition({object.transform().position().x, 0.85f, object.transform().position().z});
     vehicle.state.position = object.transform().position();
     scene.registry().emplace<AssetComponent>(object.entity(), AssetComponent{AssetKind::Vehicle, settings.sourceAsset, 1});
     scene.registry().emplace<VehicleComponent>(object.entity(), vehicle);
