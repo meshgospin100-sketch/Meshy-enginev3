@@ -379,7 +379,8 @@ bool JoltPhysicsWorld::setRagdollMotorsEnabled(JoltRagdollHandle handle, bool en
     if (!isInitialized() || handle.index >= impl_->ragdolls.size()) return false;
     auto& slot = impl_->ragdolls[handle.index];
     if (!slot.alive || slot.generation != handle.generation) return false;
-    for (auto* joint : slot.joints) {
+    for (const auto& jointRef : slot.joints) {
+        auto* joint = jointRef.GetPtr();
         const auto state = enabled ? JPH::EMotorState::PositionAndVelocity : JPH::EMotorState::Off;
         joint->SetSwingMotorState(state);
         joint->SetTwistMotorState(state);
