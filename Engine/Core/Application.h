@@ -44,6 +44,9 @@ public:
     bool getCharacterRagdollSkinPalette(Entity entity, const GltfAsset& asset,
                                         std::size_t skinIndex, std::vector<Mat4>& palette,
                                         std::string* error = nullptr) const;
+    bool deformCharacterGltfMeshes(Entity entity, const GltfAsset& asset,
+                                   std::size_t skinIndex, std::vector<MeshData>& meshes,
+                                   std::string* error = nullptr) const;
 
 private:
     Scene scene_;
