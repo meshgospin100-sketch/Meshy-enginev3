@@ -13,6 +13,9 @@ public final class NativeBridge {
     public static native void nativeShutdown();
 
     public static native void nativeAddCube();
+    public static native void nativeAddCharacter();
+    public static native void nativeAddVehicle();
+    public static native void nativeAddProp();
     public static native void nativeCreateTerrain();
     public static native void nativeRoadBegin();
     public static native void nativeRoadCancel();
