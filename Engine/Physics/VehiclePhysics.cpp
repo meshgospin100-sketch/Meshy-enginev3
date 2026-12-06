@@ -170,6 +170,7 @@ void VehiclePhysics::step(float deltaSeconds,const VehicleGroundQuery& groundQue
     std::array<Vec3,4> wheelWorld{};
     std::array<Vec3,4> hitPoints{};
     std::array<Vec3,4> hitNormals{};
+    std::array<float,4> groundFriction{{1.0f,1.0f,1.0f,1.0f}};
     std::array<bool,4> contact{};
     const float rayLength=config_.suspensionRestLength+config_.wheelRadius+config_.suspensionTravel;
     for(std::size_t i=0;i<4;++i) {
@@ -181,6 +182,7 @@ void VehiclePhysics::step(float deltaSeconds,const VehicleGroundQuery& groundQue
             contact[i]=true;
             hitPoints[i]=hit.point;
             hitNormals[i]=normalized(hit.normal);
+            groundFriction[i]=std::isfinite(hit.friction)?std::max(0.05f,hit.friction):1.0f;
             const float rawLength=hit.distance-config_.wheelRadius;
             wheel.suspensionLength=std::clamp(rawLength,
                 config_.suspensionRestLength-config_.suspensionTravel,
@@ -258,7 +260,7 @@ void VehiclePhysics::step(float deltaSeconds,const VehicleGroundQuery& groundQue
         const float slipAngle=std::atan2(lateralSpeed,std::max(std::abs(longitudinalSpeed),1.0f));
         wheel.longitudinalSlip=slipRatio;
         wheel.lateralSlip=slipAngle;
-        const float surfaceFriction=std::max(0.05f,config_.tireGrip);
+        const float surfaceFriction=std::max(0.05f,config_.tireGrip*groundFriction[i]);
         float longForce=std::clamp(slipRatio*config_.longitudinalStiffness*normalLoad,
             -surfaceFriction*normalLoad,surfaceFriction*normalLoad);
         float latForce=std::clamp(-slipAngle*config_.lateralStiffness*normalLoad,
