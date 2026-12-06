@@ -2,7 +2,7 @@ name: Meshy Engine V3 CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, engine-real-systems]
   pull_request:
   workflow_dispatch:
 
