@@ -45,6 +45,18 @@ int main() {
     assert(loaded.loadHeightmap(file));
     assert(loadedField.width()==33&&loadedField.height()==33);
     std::remove(file.c_str());
+    const std::string stateFile="terrain_editor_test.meshystate";
+    assert(terrain.saveState(stateFile));
+    meshy::TerrainHeightfield stateField;
+    assert(stateField.create(2,2));
+    meshy::TerrainEditor restored(stateField);
+    assert(restored.loadState(stateFile));
+    assert(stateField.width()==33 && stateField.height()==33);
+    assert(std::abs(restored.paintWeight(meshy::TerrainPaintLayer::Grass,16,16)-
+                    terrain.paintWeight(meshy::TerrainPaintLayer::Grass,16,16))<0.0001f);
+    assert(restored.foliage().size()==terrain.foliage().size());
+    assert(std::abs(stateField.heightAt(16,16)-field.heightAt(16,16))<0.0001f);
+    std::remove(stateFile.c_str());
     const std::string pgm="terrain_editor_test.pgm";
     assert(terrain.exportHeightmapPgm(pgm));
     assert(loaded.importHeightmapPgm(pgm));
