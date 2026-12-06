@@ -265,6 +265,23 @@ bool Application::getCharacterRagdollSkinPalette(Entity entity, const GltfAsset&
                                        handle->second, joltPhysics_, palette, error);
 }
 
+
+bool Application::deformCharacterGltfMeshes(Entity entity, const GltfAsset& asset,
+                                             std::size_t skinIndex,
+                                             std::vector<MeshData>& meshes,
+                                             std::string* error) const {
+    const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                              static_cast<std::uint64_t>(entity.index);
+    const auto handle = characterRagdolls_.find(key);
+    const auto definition = characterRagdollDefinitions_.find(key);
+    if (handle == characterRagdolls_.end() || definition == characterRagdollDefinitions_.end()) {
+        if (error) *error = "No physics ragdoll is attached to this entity";
+        return false;
+    }
+    return deformGltfPrimitivesWithRagdoll(asset, skinIndex, definition->second,
+                                           handle->second, joltPhysics_, meshes, error);
+}
+
 bool Application::attachRigidBody(GameObject& object, const RigidBodyDesc& description,
                                   bool drivesTransform) {
     if (scene_.find(object.entity()) != &object ||
