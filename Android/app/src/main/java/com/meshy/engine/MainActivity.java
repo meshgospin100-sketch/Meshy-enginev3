@@ -155,6 +155,23 @@ public final class MainActivity extends Activity {
         addButton(toolsPanel, "Plane XY", () -> setGizmo(-1,3));
         addButton(toolsPanel, "Plane XZ", () -> setGizmo(-1,4));
         addButton(toolsPanel, "Plane YZ", () -> setGizmo(-1,5));
+        addSectionLabel(toolsPanel, "PLAY MODE  /  CHARACTER CONTROLS");
+        addButton(toolsPanel, "Character Forward", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(0, 1, false, false), false));
+        addButton(toolsPanel, "Character Back", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(0, -1, false, false), false));
+        addButton(toolsPanel, "Character Left", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(-1, 0, false, false), false));
+        addButton(toolsPanel, "Character Right", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(1, 0, false, false), false));
+        addButton(toolsPanel, "Character Run", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(0, 1, false, true), false));
+        addButton(toolsPanel, "Character Jump", () -> queueNative(() -> NativeBridge.nativeSetCharacterInput(0, 0, true, false), false));
+        addSectionLabel(toolsPanel, "PLAY MODE  /  VEHICLE CONTROLS");
+        addButton(toolsPanel, "Vehicle Accelerate", () -> queueNative(() -> NativeBridge.nativeSetVehicleInput(1, 0, 0, 0), false));
+        addButton(toolsPanel, "Vehicle Brake", () -> queueNative(() -> NativeBridge.nativeSetVehicleInput(0, 1, 0, 0), false));
+        addButton(toolsPanel, "Vehicle Steer Left", () -> queueNative(() -> NativeBridge.nativeSetVehicleInput(0.4f, 0, -1, 0), false));
+        addButton(toolsPanel, "Vehicle Steer Right", () -> queueNative(() -> NativeBridge.nativeSetVehicleInput(0.4f, 0, 1, 0), false));
+        addButton(toolsPanel, "Vehicle Handbrake", () -> queueNative(() -> NativeBridge.nativeSetVehicleInput(0, 0, 0, 1), false));
+        addButton(toolsPanel, "Release Gameplay Controls", () -> queueNative(() -> {
+            NativeBridge.nativeSetCharacterInput(0, 0, false, false);
+            NativeBridge.nativeSetVehicleInput(0, 0, 0, 0);
+        }, false));
         addSectionLabel(toolsPanel, "SELECTION");
         addButton(toolsPanel, "Select next object", () ->
                 queueNative(NativeBridge::nativeSelectNext, true));
