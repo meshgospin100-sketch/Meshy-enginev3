@@ -252,15 +252,25 @@ bool JoltPhysicsWorld::addImpulse(JoltBodyHandle handle, Vec3 impulse) {
 
 
 JoltRagdollHandle JoltPhysicsWorld::createRagdoll(const JoltRagdollDefinition& definition) {
-    if (!isInitialized() || definition.segments.empty() || definition.segments.size() > 256)
+    if (!isInitialized() || definition.segments.empty() || definition.segments.size() > 256 ||
+        !std::isfinite(definition.motorFrequency) || !std::isfinite(definition.motorDamping) ||
+        !std::isfinite(definition.motorTorque) || definition.motorFrequency < 0.1f ||
+        definition.motorDamping < 0.0f || definition.motorTorque < 0.1f)
         return {};
     for (std::size_t i = 0; i < definition.segments.size(); ++i) {
         const auto& segment = definition.segments[i];
-        if (segment.parentIndex >= static_cast<std::int32_t>(definition.segments.size()) ||
+        if (segment.parentIndex < -1 ||
+            segment.parentIndex >= static_cast<std::int32_t>(definition.segments.size()) ||
             segment.parentIndex == static_cast<std::int32_t>(i) ||
             !std::isfinite(segment.position.x) || !std::isfinite(segment.position.y) ||
-            !std::isfinite(segment.position.z) || !std::isfinite(segment.mass) ||
-            segment.mass <= 0.0f) return {};
+            !std::isfinite(segment.position.z) || !std::isfinite(segment.jointAnchor.x) ||
+            !std::isfinite(segment.jointAnchor.y) || !std::isfinite(segment.jointAnchor.z) ||
+            !std::isfinite(segment.halfExtents.x) || !std::isfinite(segment.halfExtents.y) ||
+            !std::isfinite(segment.halfExtents.z) || !std::isfinite(segment.rotation.x) ||
+            !std::isfinite(segment.rotation.y) || !std::isfinite(segment.rotation.z) ||
+            !std::isfinite(segment.rotation.w) || !std::isfinite(segment.mass) ||
+            !std::isfinite(segment.swingLimitRadians) || !std::isfinite(segment.twistMinRadians) ||
+            !std::isfinite(segment.twistMaxRadians) || segment.mass <= 0.0f) return {};
         if (segment.parentIndex >= 0 &&
             static_cast<std::size_t>(segment.parentIndex) >= i) return {};
     }
