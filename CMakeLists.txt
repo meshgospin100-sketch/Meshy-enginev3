@@ -64,6 +64,7 @@ add_library(meshy_engine STATIC
     Engine/Physics/VehiclePhysics.cpp
     Engine/Runtime/RuntimeSystems.cpp
     Engine/World/WorldPartition.cpp
+    Engine/World/TerrainEditor.cpp
     Engine/World/RoadNetwork.cpp
     Engine/Platform/Android/AndroidPlatform.cpp
     Engine/Platform/Android/AndroidAudioOutput.cpp
@@ -143,6 +144,10 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_link_libraries(transform_gizmo_test PRIVATE meshy_engine)
     add_test(NAME transform_gizmo_test COMMAND transform_gizmo_test)
 
+    add_executable(terrain_editor_test Tests/terrain_editor_test.cpp)
+    target_link_libraries(terrain_editor_test PRIVATE meshy_engine)
+    add_test(NAME terrain_editor_test COMMAND terrain_editor_test)
+
     add_executable(world_partition_test Tests/world_partition_test.cpp)
     target_link_libraries(world_partition_test PRIVATE meshy_engine)
     add_test(NAME world_partition_test COMMAND world_partition_test)
@@ -179,6 +184,7 @@ if(BUILD_TESTING AND NOT ANDROID)
         runtime_systems_test
         gltf_importer_test
         transform_gizmo_test
+        terrain_editor_test
         world_partition_test
         world_partition_scene_test
         road_network_test
