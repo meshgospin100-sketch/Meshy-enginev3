@@ -339,7 +339,8 @@ bool TerrainEditor::loadState(const std::string& path) {
     if (!field_.create(w,h,cell)) return false;
     for (std::uint32_t z=0; z<h; ++z) for (std::uint32_t x=0; x<w; ++x)
         field_.setHeight(x,z,heights[static_cast<std::size_t>(z)*w+x]);
-    for (std::size_t layer = 0; layer < weights.size(); ++layer)\n        paintWeights_[layer] = std::move(weights[layer]);
+    for (std::size_t layer = 0; layer < weights.size(); ++layer)
+        paintWeights_[layer] = std::move(weights[layer]);
     foliage_ = std::move(foliage);
     markChanged();
     return true;
