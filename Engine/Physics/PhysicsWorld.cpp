@@ -79,6 +79,54 @@ void PhysicsWorld::applyImpulse(BodyHandle handle, Vec3 impulse) {
     }
 }
 
+bool PhysicsWorld::raycast(Vec3 origin, Vec3 direction, float maxDistance, RaycastHit& hit) const {
+    const float directionLength = length(direction);
+    if (!std::isfinite(directionLength) || directionLength <= 1.0e-7f ||
+        !std::isfinite(maxDistance) || maxDistance <= 0.0f) return false;
+    direction = direction / directionLength;
+    float closest = maxDistance;
+    bool found = false;
+    for (std::uint32_t index = 0; index < slots_.size(); ++index) {
+        const Slot& slot = slots_[index];
+        if (!slot.alive) continue;
+        const Aabb box = bounds(slot.value);
+        float tMin = 0.0f, tMax = closest;
+        Vec3 normal{};
+        const float o[3]{origin.x, origin.y, origin.z};
+        const float d[3]{direction.x, direction.y, direction.z};
+        const float mn[3]{box.minimum.x, box.minimum.y, box.minimum.z};
+        const float mx[3]{box.maximum.x, box.maximum.y, box.maximum.z};
+        for (int axis = 0; axis < 3; ++axis) {
+            if (std::abs(d[axis]) < 1.0e-8f) {
+                if (o[axis] < mn[axis] || o[axis] > mx[axis]) { tMin = maxDistance + 1.0f; break; }
+                continue;
+            }
+            float a = (mn[axis] - o[axis]) / d[axis];
+            float b = (mx[axis] - o[axis]) / d[axis];
+            float sign = -1.0f;
+            if (a > b) { std::swap(a, b); sign = 1.0f; }
+            if (a > tMin) {
+                tMin = a;
+                normal = {};
+                if (axis == 0) normal.x = sign;
+                if (axis == 1) normal.y = sign;
+                if (axis == 2) normal.z = sign;
+            }
+            tMax = std::min(tMax, b);
+            if (tMin > tMax) break;
+        }
+        if (tMin < 0.0f || tMin > tMax || tMin >= closest) continue;
+        closest = tMin;
+        hit.distance = tMin;
+        hit.point = origin + direction * tMin;
+        hit.normal = lengthSquared(normal) > 0.0f ? normal : -direction;
+        hit.friction = slot.value.friction;
+        hit.body = {index, slot.generation};
+        found = true;
+    }
+    return found;
+}
+
 Aabb PhysicsWorld::bounds(const PhysicsBody& target) {
     return {target.position - target.halfExtents, target.position + target.halfExtents};
 }
