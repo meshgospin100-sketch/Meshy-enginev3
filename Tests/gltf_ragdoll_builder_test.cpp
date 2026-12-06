@@ -69,6 +69,11 @@ int main() {
     meshy::Quat rotation;
     assert(physics.getRagdollSegmentTransform(ragdoll, 0, position, rotation));
     assert(std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z));
+    std::vector<meshy::Mat4> physicsPalette;
+    assert(meshy::buildGltfRagdollSkinPalette(asset, 0, definition, ragdoll,
+                                              physics, physicsPalette, &error));
+    assert(physicsPalette.size() == 3);
+    assert(std::isfinite(physicsPalette[1].at(1, 3)));
 
     assert(physics.setRagdollMotorsEnabled(ragdoll, false));
     assert(physics.destroyRagdoll(ragdoll));
