@@ -24,6 +24,14 @@ Quat rotationFromY(Vec3 direction) {
     return normalized({axis.x, axis.y, axis.z, 1.0f + cosine});
 }
 
+Vec3 rotateVector(Quat rotation, Vec3 value) {
+    rotation = normalized(rotation);
+    const Quat inverse{-rotation.x, -rotation.y, -rotation.z, rotation.w};
+    const Quat vector{value.x, value.y, value.z, 0.0f};
+    const Quat result = rotation * vector * inverse;
+    return {result.x, result.y, result.z};
+}
+
 } // namespace
 
 bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
@@ -140,6 +148,10 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
         const float radius = std::clamp(boneLength * 0.13f, 0.035f, 0.22f);
         segment.halfExtents = {radius, std::max(boneLength * 0.5f, 0.04f), radius};
         segment.rotation = rotationFromY(axis);
+        const Quat inverseRotation{-segment.rotation.x, -segment.rotation.y,
+                                   -segment.rotation.z, segment.rotation.w};
+        segment.jointAnchorLocal = rotateVector(inverseRotation,
+                                                segment.jointAnchor - segment.position);
         segment.mass = std::clamp(boneLength * 8.0f, 0.35f, 12.0f);
         segment.swingLimitRadians = 0.95f;
         segment.twistMinRadians = -0.65f;
@@ -152,6 +164,53 @@ bool buildGltfRagdollDefinition(const GltfAsset& asset, std::size_t skinIndex,
     return true;
 }
 
+
+
+bool buildGltfRagdollSkinPalette(const GltfAsset& asset, std::size_t skinIndex,
+                                  const JoltRagdollDefinition& definition,
+                                  JoltRagdollHandle ragdoll,
+                                  const JoltPhysicsWorld& physics,
+                                  std::vector<Mat4>& palette,
+                                  std::string* error) {
+    if (skinIndex >= asset.skins.size()) return fail(error, "GLB skin index is out of range");
+    const auto& skin = asset.skins[skinIndex];
+    if (!ragdoll || definition.segments.size() != skin.jointNodeIndices.size() ||
+        skin.inverseBindMatrices.size() != skin.jointNodeIndices.size())
+        return fail(error, "Ragdoll definition does not match the selected GLB skin");
+
+    std::vector<std::uint32_t> ordered = skin.jointNodeIndices;
+    for (const auto node : ordered)
+        if (node >= asset.nodes.size()) return fail(error, "GLB skin references an invalid joint node");
+    auto depth = [&](std::uint32_t node) {
+        std::size_t value = 0;
+        std::int32_t parent = asset.nodes[node].parent;
+        while (parent >= 0 && value <= asset.nodes.size()) {
+            ++value;
+            parent = asset.nodes[static_cast<std::size_t>(parent)].parent;
+        }
+        return value;
+    };
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [&](std::uint32_t a, std::uint32_t b) { return depth(a) < depth(b); });
+
+    std::vector<Mat4> result(skin.jointNodeIndices.size(), Mat4::identity());
+    for (std::size_t skinJoint = 0; skinJoint < skin.jointNodeIndices.size(); ++skinJoint) {
+        const auto found = std::find(ordered.begin(), ordered.end(), skin.jointNodeIndices[skinJoint]);
+        if (found == ordered.end()) return fail(error, "GLB skin joint could not be mapped to ragdoll segment");
+        const std::size_t segmentIndex = static_cast<std::size_t>(found - ordered.begin());
+        Vec3 bodyPosition;
+        Quat bodyRotation;
+        if (!physics.getRagdollSegmentTransform(ragdoll, segmentIndex, bodyPosition, bodyRotation))
+            return fail(error, "Could not read simulated ragdoll segment transform");
+        const Vec3 jointPosition = bodyPosition +
+            rotateVector(bodyRotation, definition.segments[segmentIndex].jointAnchorLocal);
+        const Mat4 jointWorld = translationMatrix(jointPosition) * rotationMatrix(bodyRotation);
+        result[skinJoint] = jointWorld * skin.inverseBindMatrices[skinJoint];
+    }
+    palette = std::move(result);
+    if (error) error->clear();
+    return true;
+}
 
 bool sampleGltfRagdollPose(const GltfAsset& asset, std::size_t skinIndex,
                            std::size_t animationIndex, float timeSeconds,
