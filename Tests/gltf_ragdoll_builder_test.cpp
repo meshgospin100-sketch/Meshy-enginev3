@@ -47,8 +47,8 @@ int main() {
     assert(std::abs(definition.segments[0].jointAnchor.x - 3.0f) < 0.001f);
     std::vector<meshy::Quat> sampledPose;
     assert(meshy::sampleGltfRagdollPose(asset, 0, 0, 0.5f, sampledPose, &error));
-    assert(sampledPose.size() == 3);
-    assert(std::abs(sampledPose[1].y) > 0.01f);
+    assert(sampledPose.size() == 2);
+    assert(std::abs(sampledPose[0].y) > 0.01f);
 
     meshy::JoltPhysicsWorld physics;
     assert(physics.initialize());
@@ -59,7 +59,7 @@ int main() {
 
     assert(physics.setRagdollMotorsEnabled(ragdoll, true));
     assert(physics.setRagdollMotorStrength(ragdoll, 4.0f, 0.9f, 140.0f));
-    assert(physics.setRagdollPose(ragdoll, {sampledPose[1], sampledPose[2]}));
+    assert(physics.setRagdollPose(ragdoll, sampledPose));
     assert(physics.applyRagdollBalance(ragdoll, 2.0f, 0.2f));
     assert(physics.recoverRagdoll(ragdoll, 0.25f));
     assert(physics.applyRagdollImpulse(ragdoll, 1, {0.5f, 0.0f, 0.0f}));
