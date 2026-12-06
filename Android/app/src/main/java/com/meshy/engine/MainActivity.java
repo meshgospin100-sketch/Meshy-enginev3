@@ -193,6 +193,15 @@ public final class MainActivity extends Activity {
         addButton(toolsPanel, "Lower", () -> terrainBrush(1));
         addButton(toolsPanel, "Smooth", () -> terrainBrush(2));
         addButton(toolsPanel, "Flatten", () -> terrainBrush(3));
+        addButton(toolsPanel, "Ramp", () -> terrainBrush(4));
+        addButton(toolsPanel, "Terrace", () -> terrainBrush(5));
+        addButton(toolsPanel, "Hydraulic Erosion", () -> terrainBrush(6));
+        addButton(toolsPanel, "Thermal Erosion", () -> terrainBrush(7));
+        addButton(toolsPanel, "Weathering", () -> terrainBrush(8));
+        addButton(toolsPanel, "Noise", () -> terrainBrush(9));
+        addButton(toolsPanel, "Ridge", () -> terrainBrush(10));
+        addButton(toolsPanel, "Valley", () -> terrainBrush(11));
+        addButton(toolsPanel, "Slope", () -> terrainBrush(12));
         addButton(toolsPanel, "Brush size -", () -> terrainBrushRadius = Math.max(0.5f, terrainBrushRadius - 0.5f));
         addButton(toolsPanel, "Brush size +", () -> terrainBrushRadius = Math.min(12.0f, terrainBrushRadius + 0.5f));
         addButton(toolsPanel, "Strength -", () -> terrainBrushStrength = Math.max(0.02f, terrainBrushStrength - 0.02f));
