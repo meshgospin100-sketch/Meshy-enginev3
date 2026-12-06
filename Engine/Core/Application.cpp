@@ -97,7 +97,11 @@ void Application::update(float deltaSeconds) {
         [this, dt](Entity entity, VehicleComponent& vehicle) {
             GameObject* object = scene_.find(entity);
             if (!object || !vehicle.enabled) return;
-            VehiclePhysics simulation(vehicle.config);
+            const std::uint64_t key = (static_cast<std::uint64_t>(entity.generation) << 32U) |
+                                      static_cast<std::uint64_t>(entity.index);
+            auto inserted = vehicleSimulations_.try_emplace(key, vehicle.config);
+            VehiclePhysics& simulation = inserted.first->second;
+            simulation.configure(vehicle.config);
             simulation.state() = vehicle.state;
             simulation.state().position = object->transform().position();
             const float halfTrack = vehicle.config.trackWidth * 0.5f;
@@ -172,12 +176,16 @@ bool Application::removeObject(GameObject& object) {
             scene_.registry().tryGet<PhysicsBodyComponent>(object.entity())) {
         physics_.destroyBody(component->handle);
     }
+    const std::uint64_t key = (static_cast<std::uint64_t>(object.entity().generation) << 32U) |
+                              static_cast<std::uint64_t>(object.entity().index);
+    vehicleSimulations_.erase(key);
     return scene_.removeObject(&object);
 }
 
 void Application::shutdown() {
     if (!initialized_) return;
     scene_.clear();
+    vehicleSimulations_.clear();
     physics_ = PhysicsWorld{};
     initialized_ = false;
     Logger::info("Application shutdown");
