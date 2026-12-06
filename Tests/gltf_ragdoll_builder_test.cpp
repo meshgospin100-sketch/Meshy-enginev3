@@ -25,6 +25,14 @@ int main() {
     skin.jointNodeIndices = {2, 0, 1}; // Deliberately not in hierarchy order.
     skin.inverseBindMatrices.resize(3, meshy::Mat4::identity());
     asset.skins.push_back(skin);
+    meshy::GltfPrimitive primitive;
+    primitive.mesh.vertices = {
+        {{0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f}},
+        {{0.2f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
+        {{0.0f, 0.2f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f}}
+    };
+    primitive.skin.resize(3);
+    asset.primitives.push_back(primitive);
     meshy::AnimationClip walk;
     walk.name = "MotorTest";
     walk.duration = 1.0f;
@@ -74,6 +82,12 @@ int main() {
                                               physics, physicsPalette, &error));
     assert(physicsPalette.size() == 3);
     assert(std::isfinite(physicsPalette[1].at(1, 3)));
+    std::vector<meshy::MeshData> deformedMeshes;
+    assert(meshy::deformGltfPrimitivesWithRagdoll(asset, 0, definition, ragdoll,
+                                                  physics, deformedMeshes, &error));
+    assert(deformedMeshes.size() == 1);
+    assert(deformedMeshes[0].vertices.size() == 3);
+    assert(std::isfinite(deformedMeshes[0].vertices[0].position.y));
 
     assert(physics.setRagdollMotorsEnabled(ragdoll, false));
     assert(physics.destroyRagdoll(ragdoll));
