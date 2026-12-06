@@ -20,6 +20,8 @@ public:
     bool attachRigidBody(GameObject& object, const RigidBodyDesc& description,
                          bool drivesTransform = true);
     bool removeObject(GameObject& object);
+    bool setCharacterInput(Entity entity, Vec3 movement, bool jump, bool sprint = false);
+    bool setVehicleInput(Entity entity, const VehicleInput& input);
 
 private:
     Scene scene_;
