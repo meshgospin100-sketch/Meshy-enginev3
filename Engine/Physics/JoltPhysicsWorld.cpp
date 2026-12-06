@@ -442,7 +442,7 @@ bool JoltPhysicsWorld::applyRagdollBalance(JoltRagdollHandle handle, float stren
     JPH::RVec3 position;
     JPH::Quat rotation;
     bodies.GetPositionAndRotation(slot.bodies.front(), position, rotation);
-    const JPH::Vec3 currentUp = rotation.Rotate(JPH::Vec3::sAxisY());
+    const JPH::Vec3 currentUp = rotation * JPH::Vec3::sAxisY();
     const JPH::Vec3 error = currentUp.Cross(JPH::Vec3::sAxisY());
     const JPH::Vec3 angularVelocity = bodies.GetAngularVelocity(slot.bodies.front());
     const JPH::Vec3 impulse = error * strength - angularVelocity * angularDamping;
